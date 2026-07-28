@@ -1,0 +1,29 @@
+# 프로젝트 전용 제외 목록
+# data/
+data/deformable_detr_coco
+data/demo
+data/train_cropped
+data/VOCdevkit
+data/train
+data/valid
+
+# 시스템 및 환경 설정 숨김 디렉터리
+.cache/
+.copilot/
+.dotnet/
+.ipython/
+.jupyter/
+.local/
+.ssh/
+.vscode-server/
+
+# 환경 변수 및 쉘 설정 파일
+.bashrc
+.profile
+
+# Vast.ai 인스턴스 전용 임시 및 키 파일
+.vast_api_key
+.vast_containerlabel
+.wget-hsts
+hasbooted
+onstart.sh
