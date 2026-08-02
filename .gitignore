@@ -27,3 +27,5 @@ data/valid
 .wget-hsts
 hasbooted
 onstart.sh
+
+scripts/geunju_hub.ipynb
