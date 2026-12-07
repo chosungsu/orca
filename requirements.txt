@@ -1,0 +1,11 @@
+torch>=2.1
+torchvision
+timm>=1.0.20        # 1.0.20+ needed only for the DINOv3 backbone in E1
+albumentations>=1.4
+opencv-python-headless
+faiss-cpu
+numpy<2.0.0
+pandas
+pyyaml
+pillow
+tqdm

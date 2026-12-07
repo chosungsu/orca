@@ -226,76 +226,71 @@ SAFA를 함께 적용하면 작은 객체에 대한 표현력이 향상되어
 ### 프로젝트 구조
 
 ```
-orca
-│
-├── checkpoints
-├── data
-│   ├── train
-│   ├── valid
-│   ├── example1_annotation_coco_remapped_cropped.json
-│   └── validation1_10_coco_remapped_ver2.json
-│
-└── nova
-│   ├── install_env.sh
-│   ├── setup_data.sh
-│   ├── preparation.sh
-└── └── run.sh
+NOVA-plj
+├── orca/                      # Python 패키지
+│   ├── config.py              # 설정 (기본값 + YAML + --set)
+│   ├── data/coco.py           # COCO 로드, 이미지 찾기, crop 캐시 (원본 이미지 수정 없음)
+│   ├── data/augment.py        # 이름 붙은 증강 7종 + downscale
+│   ├── models/backbones.py    # DINOv2(torch.hub) / timm 백본 (E1)
+│   ├── models/embedder.py     # 백본 + 256-D 투영
+│   ├── losses.py              # ArcFace / Sub-center ArcFace (E2)
+│   ├── retrieval.py           # FAISS: kNN 다수결, 1-NN, 프로토타입, SimpleShot CL2N
+│   ├── metrics.py             # Top-1/5, 클래스 평균, 크기·학습 장수 구간별 (E3)
+│   ├── prepare.py / train.py / evaluate.py   # 실행 진입점
+├── configs/
+│   ├── baseline.yaml          # 연구계획 베이스라인
+│   ├── legacy.yaml            # 기존 train.py 재현 (장면 단위 평가)
+│   ├── e1_backbone.yaml, e2_*.yaml
+│   └── paths/server.yaml, paths/local.yaml   # 데이터 위치
+├── nova/                      # 쉘 래퍼 (install_env, setup_data, preparation, run, experiments/)
+├── data/                      # COCO JSON (이미지는 paths 설정의 폴더에서 읽음)
+├── scripts/                   # 데이터 분석·변환 도구
+└── legacy/                    # 이전 train.py, 전처리 스크립트
 ```
+
+라벨은 COCO 카테고리 id에서 가져옵니다. 이미지 폴더가 재매핑 전 번호(`100) 참이슬 fresh.01.jpg`)를 써도
+JSON 파일명(`95) 참이슬 fresh.01.jpg`)과 번호를 뺀 이름으로 매칭합니다.
 
 ---
 
 ### 실행 방법
 
-#### 1. 환경 설치
+데이터 위치는 `configs/paths/*.yaml`로 정합니다. 쉘 래퍼는 `PATHS` 환경변수로 고르며 기본값은 서버 경로(`/data`)입니다.
 
 ```sh
-chmod +x nova/install_env.sh
-nova/install_env.sh
+chmod +x nova/*.sh nova/experiments/*.sh
+nova/install_env.sh                      # 1. 환경 설치
+nova/setup_data.sh                       # 2. 학습 데이터 다운로드 (rclone)
+nova/preparation.sh                      # 3. crop 캐시 생성
+nova/run.sh                              # 4. 베이스라인 학습 + 평가 (시드 3개)
+PATHS=configs/paths/local.yaml nova/run.sh   # 로컬 폴더 사용
 ```
 
-#### 2. 학습 데이터 로드
+직접 실행할 때:
 
 ```sh
-chmod +x nova/setup_data.sh
-nova/setup_data.sh
+python -m orca.train --config configs/baseline.yaml --config configs/paths/local.yaml
+python -m orca.train --config configs/baseline.yaml --config configs/paths/local.yaml --set epochs=30 --run-name b_e30
+python -m orca.evaluate --checkpoint outputs/baseline/seed42/checkpoint.pt --config configs/paths/local.yaml --set eval_protocol=legacy_scene
 ```
 
-#### 3. 데이터 전처리
+실험 스크립트 (연구계획 E1~E4):
 
-```sh
-chmod +x nova/preparation.sh
-nova/preparation.sh
-```
+| 스크립트 | 실험 |
+|---|---|
+| `nova/experiments/e1_backbones.sh` | E1 백본 비교 (frozen + kNN) |
+| `nova/experiments/e2_training.sh` | E2 학습 방식 비교 (frozen / CL2N / ArcFace / 투영층만 / Sub-center) |
+| 모든 실행의 `summary.csv` | E3 크기 구간별(`by_size/`)·학습 장수 구간별(`by_shots/`) 정확도 |
+| `nova/experiments/e4_augs.sh` | E4 증강 하나씩 제거 + downscale 추가 |
 
-전처리 과정에서는
+평가 방식:
 
-- COCO Annotation 로드
-- Bounding Box Crop
-- Annotation 자동 수정
-- Crop Coordinate 저장
+- `eval_protocol: region` (기본): 검증 장면의 정답 박스마다 영역을 잘라 질의 1개로 씁니다 (180개).
+- `eval_protocol: legacy_scene`: 기존 코드 방식. 장면 전체를 질의로, 첫 박스의 클래스를 정답으로 씁니다.
+- `selection: final | holdout | valid_best`: 마지막 epoch 사용 / 검증 장면 절반으로 epoch 선택 후 나머지 절반에 보고 / 같은 장면으로 선택·보고 (낙관적).
 
-이 자동으로 수행됩니다.
-
-#### 4. 학습 실행
-
-```sh
-chmod +x nova/run.sh
-nova/run.sh
-```
-
-학습이 완료되면
-
-```
-checkpoints/
-```
-
-폴더에
-
-- Best Model
-- Final Model
-- Training History
-
-가 저장됩니다.
+결과는 `outputs/<run_name>/seed*/`(metrics.json, predictions_*.csv, history.csv, checkpoint.pt)와
+`outputs/<run_name>/summary.csv`(시드 평균 ± 표준편차), 전체 비교표 `outputs/results.csv`에 저장됩니다.
 
 ---
 

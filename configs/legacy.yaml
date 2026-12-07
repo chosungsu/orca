@@ -1,0 +1,16 @@
+# Reproduces the original scripts/train.py (54% run) as closely as the new code allows:
+# raw 768-D feature, plain ArcFace (margin 20 deg), one LR for everything, whole-scene queries
+# labelled by their first box, best epoch picked on the same 40 validation scenes.
+# Differences: brightness/contrast now runs before Normalize; labels come from the JSON.
+run_name: legacy
+backbone: dinov2_vitb14
+embedding_dim: null
+loss: arcface
+margin: 0.349
+lr: 5.0e-6
+head_lr: 5.0e-6
+epochs: 50
+retrieval: [knn5]
+eval_protocol: legacy_scene
+selection: valid_best
+seeds: [42]

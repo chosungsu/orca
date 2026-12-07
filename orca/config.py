@@ -1,0 +1,143 @@
+"""Experiment configuration.
+
+A config is a flat dict. It is built from DEFAULTS, then each YAML file given with
+--config (in order), then --set key=value overrides, then the explicit path flags.
+Relative paths are resolved against the repository root.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+from pathlib import Path
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+DB_AUGS_ALL = [
+    "original",
+    "random_crop",
+    "cutout_left",
+    "cutout_top",
+    "cutout_right",
+    "cutout_bottom",
+    "cutout_center",
+]
+
+DEFAULTS = {
+    "run_name": "baseline",
+    "seeds": [42, 43, 44],
+    "device": "auto",
+    # ---- paths (relative to repo root unless absolute) ----
+    "train_dir": "data/train",
+    "valid_dir": "data/valid",
+    "train_json": "data/example1_annotation_coco_remapped.json",
+    "valid_json": "data/validation1_10_coco_remapped_ver2.json",
+    "cache_dir": "cache",
+    "output_dir": "outputs",
+    # ---- data ----
+    "crop_margin_px": 20,        # margin around the train bbox (px of the original image)
+    "cache_max_side": 512,       # cached crops are downscaled so the long side is at most this
+    "region_pad": 0.1,           # context added around each validation GT box (fraction of box w/h)
+    "eval_protocol": "region",   # region: one query per GT box | legacy_scene: whole scene, first box label
+    "img_size": 224,
+    # ---- model ----
+    "backbone": "dinov2_vitb14",
+    "pretrained": True,
+    "freeze_backbone": False,
+    "embedding_dim": 256,        # null -> use the raw backbone feature
+    # ---- loss ----
+    "loss": "subcenter_arcface", # none | arcface | subcenter_arcface
+    "subcenters": 3,
+    "margin": 0.35,              # additive angular margin, radians (20 deg = 0.349)
+    "scale": 64.0,
+    # ---- optimisation ----
+    "epochs": 50,
+    "batch_size": 24,
+    "lr": 5.0e-6,                # backbone
+    "head_lr": 1.0e-3,           # projection + margin head
+    "weight_decay": 0.01,
+    "scheduler": "cosine_restart",  # cosine_restart | cosine | none
+    "restart_period": 10,
+    "amp": True,
+    "num_workers": 0,
+    # ---- augmentation ----
+    "train_augs": list(DB_AUGS_ALL),
+    "db_augs": list(DB_AUGS_ALL),
+    "downscale_range": [24, 128],  # target long side (px) for the 'downscale' augmentation
+    # ---- retrieval / evaluation ----
+    "retrieval": ["knn5", "nn1", "prototype"],  # first one is the primary method
+    "search_k": 1024,
+    "center_features": False,    # SimpleShot CL2N before retrieval (E2)
+    "eval_every": 10,
+    "selection": "final",        # final | holdout | valid_best (valid_best reports on the selection set)
+    "holdout_fraction": 0.5,
+    "holdout_seed": 0,
+    "size_bins": [0, 96, 160, 256],  # sqrt(box area) in original-image px
+    "shot_bins": [1, 3, 6],          # train images per class: 1-2, 3-5, 6+
+    "save_checkpoint": True,
+}
+
+PATH_KEYS = ("train_dir", "valid_dir", "train_json", "valid_json", "cache_dir", "output_dir")
+
+
+def resolve_path(p: str | Path) -> Path:
+    p = Path(p).expanduser()
+    return p if p.is_absolute() else (REPO_ROOT / p)
+
+
+def load_config(config_files=(), overrides=(), **explicit) -> dict:
+    cfg = copy.deepcopy(DEFAULTS)
+    for f in config_files:
+        with open(resolve_path(f), "r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        _update(cfg, data, source=str(f))
+    for item in overrides:
+        if "=" not in item:
+            raise ValueError(f"--set expects key=value, got {item!r}")
+        key, value = item.split("=", 1)
+        _update(cfg, {key.strip(): yaml.safe_load(value)}, source="--set")
+    _update(cfg, {k: v for k, v in explicit.items() if v is not None}, source="flags")
+    validate(cfg)
+    return cfg
+
+
+def _update(cfg: dict, data: dict, source: str) -> None:
+    for key, value in data.items():
+        if key not in DEFAULTS:
+            raise KeyError(f"Unknown config key {key!r} (from {source})")
+        cfg[key] = value
+
+
+def validate(cfg: dict) -> None:
+    if cfg["loss"] not in ("none", "arcface", "subcenter_arcface"):
+        raise ValueError(f"loss must be none|arcface|subcenter_arcface, got {cfg['loss']!r}")
+    if cfg["eval_protocol"] not in ("region", "legacy_scene"):
+        raise ValueError("eval_protocol must be region|legacy_scene")
+    if cfg["selection"] not in ("final", "holdout", "valid_best"):
+        raise ValueError("selection must be final|holdout|valid_best")
+    if isinstance(cfg["seeds"], int):
+        cfg["seeds"] = [cfg["seeds"]]
+    if cfg["loss"] == "none":
+        # Without training a projection would be random: use the raw feature.
+        cfg["embedding_dim"] = None
+        cfg["epochs"] = 0
+
+
+def add_config_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--config", action="append", default=[],
+                        help="YAML config file; may be given several times, later files win")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="override one config key (value parsed as YAML)")
+    parser.add_argument("--train-dir", help="folder with the train images")
+    parser.add_argument("--valid-dir", help="folder with the validation scene images")
+    parser.add_argument("--output-dir")
+    parser.add_argument("--run-name")
+
+
+def config_from_args(args) -> dict:
+    return load_config(
+        args.config, args.set,
+        train_dir=args.train_dir, valid_dir=args.valid_dir,
+        output_dir=args.output_dir, run_name=args.run_name,
+    )

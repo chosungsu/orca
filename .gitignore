@@ -29,3 +29,11 @@ hasbooted
 onstart.sh
 
 scripts/geunju_hub.ipynb
+# Python / notebooks
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# ORCA outputs
+cache/
+outputs/

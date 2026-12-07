@@ -1,0 +1,5 @@
+# E2: frozen DINOv2 + SimpleShot-style mean removal and L2 normalisation.
+run_name: e2_frozen_cl2n
+backbone: dinov2_vitb14
+loss: none
+center_features: true

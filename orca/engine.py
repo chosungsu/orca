@@ -1,0 +1,282 @@
+"""Training and evaluation loop shared by orca.train and orca.evaluate."""
+from __future__ import annotations
+
+import json
+import os
+import random
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.nn as nn
+import yaml
+from torch.utils.data import DataLoader
+from tqdm.auto import tqdm
+
+from orca.config import resolve_path
+from orca.data.augment import build_transform
+from orca.data.datasets import ImageDataset, augmented_dataset
+from orca.losses import build_loss
+from orca.metrics import evaluate_scores, flatten
+from orca.models.backbones import build_backbone
+from orca.models.embedder import Embedder
+from orca.retrieval import EmbeddingIndex
+
+
+# ----------------------------------------------------------------------------- utils
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    os.environ["PYTHONHASHSEED"] = str(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
+def get_device(cfg) -> torch.device:
+    if cfg["device"] == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    return torch.device(cfg["device"])
+
+
+def unwrap(model: nn.Module) -> nn.Module:
+    return model.module if isinstance(model, nn.DataParallel) else model
+
+
+def cpu_state(module: nn.Module) -> dict:
+    # deep copy: state_dict().copy() would keep references to the live tensors
+    return {k: v.detach().cpu().clone() for k, v in module.state_dict().items()}
+
+
+def split_queries(queries: pd.DataFrame, cfg) -> tuple[pd.DataFrame | None, pd.DataFrame]:
+    """Return (selection set, report set) split by scene, per cfg['selection']."""
+    if cfg["selection"] == "holdout":
+        ids = np.array(sorted(queries["image_id"].unique()))
+        rng = np.random.default_rng(cfg["holdout_seed"])
+        rng.shuffle(ids)
+        n_sel = int(round(len(ids) * cfg["holdout_fraction"]))
+        sel_ids = set(ids[:n_sel].tolist())
+        sel = queries[queries["image_id"].isin(sel_ids)].reset_index(drop=True)
+        rep = queries[~queries["image_id"].isin(sel_ids)].reset_index(drop=True)
+        return sel, rep
+    if cfg["selection"] == "valid_best":
+        return queries, queries
+    return None, queries
+
+
+# ----------------------------------------------------------------------------- model
+def build_model(cfg, num_classes: int):
+    backbone = build_backbone(cfg["backbone"], cfg["pretrained"], cfg["img_size"])
+    model = Embedder(backbone, cfg["embedding_dim"], cfg["freeze_backbone"])
+    head = build_loss(cfg, model.dim, num_classes)
+    return model, head
+
+
+@torch.no_grad()
+def extract(model, dataset, cfg, device, desc="embed"):
+    model.eval()
+    loader = DataLoader(dataset, batch_size=cfg["batch_size"], shuffle=False,
+                        num_workers=cfg["num_workers"], pin_memory=device.type == "cuda")
+    embs, labels = [], []
+    use_amp = cfg["amp"] and device.type == "cuda"
+    for imgs, labs in tqdm(loader, desc=desc, leave=False):
+        with torch.autocast(device_type=device.type, enabled=use_amp):
+            e = model(imgs.to(device, torch.float))
+        embs.append(e.float().cpu().numpy())
+        labels.append(labs.numpy())
+    return np.concatenate(embs), np.concatenate(labels)
+
+
+class Evaluator:
+    """Builds the augmented DB once per call and scores one or more query sets."""
+
+    def __init__(self, data: dict, cfg: dict, device):
+        self.data, self.cfg, self.device = data, cfg, device
+        self.num_classes = len(data["class_names"])
+
+    def queries(self) -> pd.DataFrame:
+        return self.data["regions" if self.cfg["eval_protocol"] == "region" else "scenes"]
+
+    def run(self, model, query_sets: dict[str, pd.DataFrame], methods, seed: int):
+        cfg, m = self.cfg, unwrap(model)
+        mean, std = m.backbone.mean, m.backbone.std
+        # the DB uses random augmentations: fix the RNG so every evaluation sees the same DB
+        rng_state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
+        seed_everything(seed)
+        db = augmented_dataset(self.data["train"], cfg["db_augs"], cfg["img_size"], mean, std,
+                               cfg["downscale_range"])
+        db_emb, db_lab = extract(model, db, cfg, self.device, "embed DB")
+        random.setstate(rng_state[0]); np.random.set_state(rng_state[1]); torch.set_rng_state(rng_state[2])
+
+        index = EmbeddingIndex(db_emb, db_lab, self.num_classes, cfg["center_features"])
+        tf_name = "query" if cfg["eval_protocol"] == "region" else "legacy_scene"
+        tf = build_transform(tf_name, cfg["img_size"], mean, std)
+        results = {}
+        for set_name, q in query_sets.items():
+            q_emb, _ = extract(model, ImageDataset(q["path"], q["label"], tf), cfg, self.device,
+                               f"embed {set_name}")
+            for method in methods:
+                scores = index.scores(q_emb, method, cfg["search_k"])
+                results[(set_name, method)] = evaluate_scores(
+                    scores, q, cfg["size_bins"], cfg["shot_bins"], self.data["class_names"])
+        return results
+
+
+# ----------------------------------------------------------------------------- training
+def _optimizer(model: Embedder, head, cfg):
+    groups = []
+    bb = [p for p in model.backbone.parameters() if p.requires_grad]
+    if bb:
+        groups.append({"params": bb, "lr": cfg["lr"]})
+    rest = list(model.proj.parameters()) + list(head.parameters())
+    groups.append({"params": rest, "lr": cfg["head_lr"]})
+    return torch.optim.AdamW(groups, weight_decay=cfg["weight_decay"])
+
+
+def _scheduler(opt, cfg):
+    if cfg["scheduler"] == "cosine_restart":
+        return torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(opt, T_0=cfg["restart_period"])
+    if cfg["scheduler"] == "cosine":
+        return torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, cfg["epochs"]))
+    return None
+
+
+def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    seed_everything(seed)
+    device = get_device(cfg)
+    num_classes = len(data["class_names"])
+    model, head = build_model(cfg, num_classes)
+    model.to(device)
+    if head is not None:
+        head.to(device)
+    fwd = nn.DataParallel(model) if device.type == "cuda" and torch.cuda.device_count() > 1 else model
+
+    evaluator = Evaluator(data, cfg, device)
+    sel_q, rep_q = split_queries(evaluator.queries(), cfg)
+    primary = cfg["retrieval"][0]
+    history, best = [], {"score": -1.0, "epoch": 0, "state": None, "head": None}
+
+    if head is not None and cfg["epochs"] > 0:
+        mean, std = model.backbone.mean, model.backbone.std
+        train_ds = augmented_dataset(data["train"], cfg["train_augs"], cfg["img_size"], mean, std,
+                                     cfg["downscale_range"])
+        g = torch.Generator()
+        g.manual_seed(seed)
+        loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True, drop_last=True,
+                            num_workers=cfg["num_workers"], pin_memory=device.type == "cuda",
+                            generator=g)
+        opt, sched = _optimizer(model, head, cfg), None
+        sched = _scheduler(opt, cfg)
+        use_amp = cfg["amp"] and device.type == "cuda"
+        scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+        log_set = sel_q if sel_q is not None else rep_q
+
+        for epoch in range(1, cfg["epochs"] + 1):
+            fwd.train()
+            head.train()
+            losses, t0 = [], time.time()
+            bar = tqdm(loader, desc=f"seed {seed} epoch {epoch}/{cfg['epochs']}", leave=False)
+            for imgs, labels in bar:
+                imgs, labels = imgs.to(device, torch.float), labels.to(device, torch.long)
+                opt.zero_grad(set_to_none=True)
+                with torch.autocast(device_type=device.type, enabled=use_amp):
+                    emb = fwd(imgs)
+                with torch.autocast(device_type=device.type, enabled=False):
+                    loss = head(emb.float(), labels)
+                scaler.scale(loss).backward()
+                scaler.step(opt)
+                scaler.update()
+                losses.append(loss.item())
+                bar.set_postfix(loss=f"{np.mean(losses):.4f}")
+            if sched is not None:
+                sched.step()
+            row = {"epoch": epoch, "loss": float(np.mean(losses)),
+                   "lr_backbone": opt.param_groups[0]["lr"], "sec": round(time.time() - t0, 1)}
+
+            if epoch % cfg["eval_every"] == 0 or epoch == cfg["epochs"]:
+                res = evaluator.run(fwd, {"log": log_set}, [primary], seed)
+                score = res[("log", primary)][0]["top1"]
+                row[f"eval_top1_{primary}"] = score
+                tag = "select" if sel_q is not None and cfg["selection"] == "holdout" else "valid"
+                print(f"[seed {seed}] epoch {epoch}: loss {row['loss']:.4f}  {tag} top1 ({primary}) {score:.4f}")
+                if sel_q is not None and score > best["score"]:
+                    best = {"score": score, "epoch": epoch, "state": cpu_state(model),
+                            "head": cpu_state(head)}
+            history.append(row)
+            pd.DataFrame(history).to_csv(run_dir / "history.csv", index=False)
+
+        final_state = {"state": cpu_state(model), "head": cpu_state(head), "epoch": cfg["epochs"]}
+        if sel_q is not None and best["state"] is not None:
+            model.load_state_dict(best["state"])
+            head.load_state_dict(best["head"])
+            chosen_epoch = best["epoch"]
+        else:
+            chosen_epoch = cfg["epochs"]
+        if cfg["save_checkpoint"]:
+            torch.save({"cfg": cfg, "class_names": data["class_names"], "epoch": chosen_epoch,
+                        "model": cpu_state(model), "head": cpu_state(head),
+                        "final": final_state}, run_dir / "checkpoint.pt")
+    else:
+        chosen_epoch = 0
+
+    # ---- final report ----
+    res = evaluator.run(fwd, {"report": rep_q}, cfg["retrieval"], seed)
+    out = {"seed": seed, "epoch": chosen_epoch, "selection": cfg["selection"],
+           "optimistic": cfg["selection"] == "valid_best", "methods": {}}
+    for (_, method), (metrics, preds) in res.items():
+        out["methods"][method] = metrics
+        preds.to_csv(run_dir / f"predictions_{method}.csv", index=False, encoding="utf-8")
+    with open(run_dir / "metrics.json", "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+    m = out["methods"][primary]
+    print(f"[seed {seed}] report ({len(rep_q)} queries, {primary}): top1 {m['top1']:.4f}  "
+          f"top5 {m['top5']:.4f}  class-mean {m['class_mean_top1']:.4f}")
+    return out
+
+
+def summarize(cfg: dict, per_seed: list[dict], run_root: Path) -> pd.DataFrame:
+    rows = []
+    for method in cfg["retrieval"]:
+        flat = [flatten(r["methods"][method]) for r in per_seed]
+        keys = [k for k, v in flat[0].items() if isinstance(v, (int, float)) or v is None]
+        for k in keys:
+            vals = np.array([f[k] for f in flat if f.get(k) is not None], dtype=float)
+            rows.append({"method": method, "metric": k,
+                         "mean": float(vals.mean()) if len(vals) else None,
+                         "std": float(vals.std(ddof=1)) if len(vals) > 1 else 0.0,
+                         "n_seeds": int(len(vals))})
+    summary = pd.DataFrame(rows)
+    summary.to_csv(run_root / "summary.csv", index=False)
+
+    # one line per (run, method) in a shared table, for building the paper tables
+    table = resolve_path(cfg["output_dir"]) / "results.csv"
+    lines = []
+    for method in cfg["retrieval"]:
+        s = summary[summary["method"] == method].set_index("metric")
+        lines.append({
+            "run_name": cfg["run_name"], "backbone": cfg["backbone"], "loss": cfg["loss"],
+            "embedding_dim": cfg["embedding_dim"], "freeze_backbone": cfg["freeze_backbone"],
+            "epochs": cfg["epochs"], "train_augs": "+".join(cfg["train_augs"]),
+            "db_augs": "+".join(cfg["db_augs"]), "eval_protocol": cfg["eval_protocol"],
+            "selection": cfg["selection"], "center_features": cfg["center_features"],
+            "method": method,
+            "n_seeds": int(s.loc["top1", "n_seeds"]),
+            **{f"{k}_mean": s.loc[k, "mean"] for k in ("top1", "top5", "class_mean_top1")},
+            **{f"{k}_std": s.loc[k, "std"] for k in ("top1", "top5", "class_mean_top1")},
+        })
+    new = pd.DataFrame(lines)
+    if table.exists():
+        old = pd.read_csv(table)
+        old = old[old["run_name"] != cfg["run_name"]]
+        new = pd.concat([old, new], ignore_index=True)
+    new.to_csv(table, index=False)
+    return summary
+
+
+def save_config(cfg: dict, path: Path) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
