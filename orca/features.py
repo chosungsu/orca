@@ -86,17 +86,19 @@ def _compute(model, dataset, cfg, device, keep_patches: bool, desc: str) -> dict
 
 
 def cached_features(model, dataset, cfg, device, rng_seed: int | None, desc: str,
-                    extra: dict | None = None) -> dict:
+                    extra: dict | None = None, load: bool = True):
     """Backbone features of `dataset`, from disk if already computed.
 
     rng_seed: seed the RNG before iterating (random augmentations); None for deterministic sets.
+    load: False -> make sure the file exists and return its path (large patch-token caches are
+          then loaded one training view at a time, see load_features).
     """
     keep = model.needs_patches
     key = _fingerprint(dataset, model.backbone.name, keep,
                        {"rng_seed": rng_seed, "img_size": cfg["img_size"], **(extra or {})})
     path = resolve_path(cfg["cache_dir"]) / "features" / f"{key}.pt"
     if path.exists():
-        return torch.load(path, map_location="cpu", weights_only=True)
+        return load_features(path) if load else path
     state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
     if rng_seed is not None:
         _seed(rng_seed)
@@ -106,7 +108,31 @@ def cached_features(model, dataset, cfg, device, rng_seed: int | None, desc: str
     tmp = path.with_suffix(".tmp")
     torch.save(feats, tmp)
     os.replace(tmp, path)
-    return feats
+    return feats if load else path
+
+
+def load_features(path) -> dict:
+    return torch.load(path, map_location="cpu", weights_only=True)
+
+
+def load_concat(paths) -> dict:
+    """Load and concatenate feature files with peak memory ~ total + one file (no double copy)."""
+    paths = list(paths)
+    first = load_features(paths[0])
+    counts = [len(first["label"])]
+    for p in paths[1:]:  # sizes from the files themselves (mmap: no full read)
+        counts.append(len(torch.load(p, map_location="cpu", weights_only=True, mmap=True)["label"]))
+    out = {k: torch.empty((sum(counts), *v.shape[1:]), dtype=v.dtype) for k, v in first.items()}
+    pos = 0
+    for i, p in enumerate(paths):
+        f = first if i == 0 else load_features(p)
+        n = counts[i]
+        for k in out:
+            out[k][pos:pos + n] = f[k]
+        pos += n
+        del f
+        first = None
+    return out
 
 
 def concat_features(parts: list[dict]) -> dict:

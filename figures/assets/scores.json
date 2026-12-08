@@ -1,0 +1,86 @@
+{
+ "proto_top5": [
+  [
+   "농심 오징어짬뽕 컵",
+   0.515
+  ],
+  [
+   "오뚜기 육개장 big",
+   0.429
+  ],
+  [
+   "농심 신라면 컵 6개입",
+   0.395
+  ],
+  [
+   "웰치스 그레이프맛",
+   0.359
+  ],
+  [
+   "알로에베라킹 프리미엄 제로",
+   0.348
+  ]
+ ],
+ "농심 오징어짬뽕 컵": {
+  "ref_sims": [
+   0.486,
+   0.524,
+   0.365,
+   0.535
+  ],
+  "paths": [
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000490.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000491.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000492.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000493.jpg"
+  ]
+ },
+ "오뚜기 육개장 big": {
+  "ref_sims": [
+   0.499,
+   0.344,
+   0.321,
+   0.261,
+   0.39,
+   0.37,
+   0.009,
+   0.401,
+   0.468,
+   0.406
+  ],
+  "paths": [
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000509.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000510.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000511.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000512.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000513.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000514.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000515.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000516.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000517.jpg",
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000518.jpg"
+  ]
+ },
+ "농심 신라면 컵 6개입": {
+  "ref_sims": [
+   0.395
+  ],
+  "paths": [
+   "D:\\Downloads\\VISION-plj\\NOVA-plj\\cache\\v2_m20_p0_s512\\train\\000572.jpg"
+  ]
+ },
+ "nn_top3": [
+  [
+   "농심 오징어짬뽕 컵",
+   0.535
+  ],
+  [
+   "농심 오징어짬뽕 컵",
+   0.524
+  ],
+  [
+   "오뚜기 육개장 big",
+   0.499
+  ]
+ ]
+}

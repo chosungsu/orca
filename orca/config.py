@@ -132,8 +132,8 @@ def validate(cfg: dict) -> None:
         cfg["db_scales"] = [cfg["db_scales"]]
     if cfg["eval_protocol"] not in ("region", "legacy_scene"):
         raise ValueError("eval_protocol must be region|legacy_scene")
-    if cfg["selection"] not in ("final", "holdout", "valid_best"):
-        raise ValueError("selection must be final|holdout|valid_best")
+    if cfg["selection"] not in ("final", "holdout", "valid_best", "train_holdout"):
+        raise ValueError("selection must be final|holdout|valid_best|train_holdout")
     if cfg["feature_cache"]:
         if cfg["trainable_blocks"] != 0:
             raise ValueError("feature_cache needs a frozen backbone (trainable_blocks: 0)")

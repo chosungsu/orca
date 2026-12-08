@@ -1,0 +1,294 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="860" viewBox="0 0 1800 860" font-family="'Segoe UI','Malgun Gothic',Arial,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8a8a"/></marker>
+    <filter id="sh" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="1.5" dy="1.5" stdDeviation="1.2" flood-opacity="0.25"/></filter>
+    <style>
+      .ttl{font-size:21px;fill:#222}
+      .lb{font-size:14px;fill:#333;text-anchor:middle}
+      .sm{font-size:12.5px;fill:#444;text-anchor:middle}
+      .it{font-family:'Cambria Math','Times New Roman',serif;font-style:italic}
+      .ar{stroke:#333;stroke-width:1.8;fill:none}
+      .dg{stroke:#8a8a8a;stroke-width:1.6;fill:none;stroke-dasharray:6 4}
+      .enc{fill:#f9d3b4;stroke:#e08a4b;stroke-width:1.6}
+      .box{fill:#ffffff;stroke:#555;stroke-width:1.3}
+      .ada{fill:#cfe5cc;stroke:#6aa364;stroke-width:1.4;stroke-dasharray:5 3}
+      .prj{fill:#9fc0e8;stroke:#4f7fbf;stroke-width:1.4}
+      .crd{stroke:#fff;stroke-width:2}
+    </style>
+    <!-- reusable encoder -->
+    <g id="enc">
+      <path d="M0,0 L96,28 L96,112 L0,140 Z" class="enc"/>
+      <text x="44" y="62" class="lb" font-weight="600">DINOv2</text>
+      <text x="44" y="80" class="sm">ViT-S/14</text>
+      <text x="44" y="104" font-size="16" text-anchor="middle">❄</text>
+    </g>
+  </defs>
+  <rect width="1800" height="860" fill="#fff"/>
+
+  <!-- ================= 1. reference onboarding ================= -->
+  <rect x="14" y="14" width="1116" height="472" rx="16" fill="#fbf0ec" stroke="#d9a796" stroke-width="1.5"/>
+  <text x="34" y="46" class="ttl">1. Reference onboarding <tspan font-size="16" fill="#777">(offline)</tspan></text>
+
+  <!-- class stacks -->
+  <g filter="url(#sh)">
+    <image x="52" y="66" width="70" height="70" href="assets/ref_ojingeo3.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="44" y="74" width="70" height="70" href="assets/ref_ojingeo2.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="36" y="82" width="70" height="70" href="assets/ref_ojingeo.jpg" preserveAspectRatio="xMidYMid slice"/>
+  </g>
+  <rect x="36" y="82" width="70" height="70" fill="none" stroke="#d9534f" stroke-width="3"/>
+  <text x="152" y="104" font-size="14" fill="#b33" class="it">c</text><text x="160" y="108" font-size="10" fill="#b33">1</text>
+  <text x="152" y="124" font-size="12.5" fill="#555">×4</text>
+
+  <g filter="url(#sh)">
+    <image x="52" y="172" width="70" height="70" href="assets/ref_yuk2.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="44" y="180" width="70" height="70" href="assets/ref_yuk1.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="36" y="188" width="70" height="70" href="assets/ref_yuk0.jpg" preserveAspectRatio="xMidYMid slice"/>
+  </g>
+  <rect x="36" y="188" width="70" height="70" fill="none" stroke="#5a9e4b" stroke-width="3"/>
+  <text x="152" y="210" font-size="14" fill="#3d7a32" class="it">c</text><text x="160" y="214" font-size="10" fill="#3d7a32">2</text>
+  <text x="152" y="230" font-size="12.5" fill="#555">×10</text>
+
+  <g filter="url(#sh)">
+    <image x="36" y="290" width="70" height="70" href="assets/ref_shin6.jpg" preserveAspectRatio="xMidYMid slice"/>
+  </g>
+  <rect x="36" y="290" width="70" height="70" fill="none" stroke="#4a7fc1" stroke-width="3"/>
+  <text x="152" y="312" font-size="14" fill="#2f5f9e" class="it">c</text><text x="160" y="316" font-size="10" fill="#2f5f9e">3</text>
+  <text x="152" y="332" font-size="12.5" fill="#555">×1</text>
+  <text x="76" y="388" font-size="20" fill="#777" text-anchor="middle">⋮</text>
+  <text x="100" y="420" class="sm">Few-shot references</text>
+  <text x="100" y="437" class="sm" fill="#666">110 classes · 5.5 images / class</text>
+
+  <!-- crop label + arrow -->
+  <path d="M190,210 L262,210" class="ar" marker-end="url(#a)"/>
+  <text x="226" y="196" class="sm">crop</text>
+  <text x="226" y="230" class="sm" fill="#666">224²</text>
+
+  <!-- encoder -->
+  <use href="#enc" x="266" y="140"/>
+  <!-- tokens -->
+  <path d="M362,210 L392,210" class="ar" marker-end="url(#a)"/>
+  <g filter="url(#sh)">
+    <rect x="410" y="166" width="76" height="76" fill="#ccc"/>
+    <rect x="404" y="172" width="76" height="76" fill="#ddd"/>
+    <image x="398" y="178" width="76" height="76" href="assets/pca_ref.png" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+  </g>
+  <text x="442" y="278" class="sm">patch tokens</text>
+  <text x="442" y="294" class="sm it" fill="#555">P ∈ ℝ<tspan font-size="10" dy="-5">256×384</tspan></text>
+
+  <!-- adapter (optional) -->
+  <path d="M492,210 L520,210" class="ar" marker-end="url(#a)"/>
+  <rect x="524" y="184" width="104" height="52" rx="9" class="ada"/>
+  <text x="576" y="206" class="lb" font-size="13.5">Weight</text>
+  <text x="576" y="224" class="lb" font-size="13.5">Adapter 🔥</text>
+  <text x="576" y="252" class="sm" fill="#4f8a49">DAFA (optional)</text>
+
+  <!-- mean pool -->
+  <path d="M628,210 L652,210" class="ar" marker-end="url(#a)"/>
+  <rect x="656" y="186" width="72" height="48" rx="8" class="box"/>
+  <text x="692" y="207" class="lb" font-size="13">mean</text>
+  <text x="692" y="224" class="lb" font-size="13">pool</text>
+
+  <!-- projection -->
+  <path d="M728,210 L752,210" class="ar" marker-end="url(#a)"/>
+  <path d="M756,182 L812,196 L812,224 L756,238 Z" class="prj"/>
+  <text x="782" y="214" class="lb it" font-size="17">g</text>
+  <text x="784" y="256" class="sm">384→256 🔥</text>
+  <path d="M812,210 L836,210" class="ar" marker-end="url(#a)"/>
+  <text x="850" y="200" class="sm it" text-anchor="start" fill="#555">ℓ₂</text>
+
+  <!-- reference embeddings E -->
+  <g>
+    <rect x="872" y="126" width="110" height="11" fill="#e8908d" stroke="#c45c58"/>
+    <rect x="872" y="141" width="110" height="11" fill="#e8908d" stroke="#c45c58"/>
+    <rect x="872" y="156" width="110" height="11" fill="#e8908d" stroke="#c45c58"/>
+    <rect x="872" y="171" width="110" height="11" fill="#e8908d" stroke="#c45c58"/>
+    <rect x="872" y="190" width="110" height="11" fill="#9ccc8e" stroke="#5a9e4b"/>
+    <rect x="872" y="205" width="110" height="11" fill="#9ccc8e" stroke="#5a9e4b"/>
+    <text x="927" y="232" font-size="14" fill="#5a9e4b" text-anchor="middle">⋯</text>
+    <rect x="872" y="240" width="110" height="11" fill="#9dbde8" stroke="#4a7fc1"/>
+    <text x="927" y="270" font-size="16" fill="#777" text-anchor="middle">⋮</text>
+    <!-- scaled copies (SAFA) -->
+    <rect x="872" y="282" width="110" height="11" fill="#f6dcdb" stroke="#c45c58" stroke-dasharray="4 2"/>
+    <rect x="872" y="297" width="110" height="11" fill="#f6dcdb" stroke="#c45c58" stroke-dasharray="4 2"/>
+    <rect x="872" y="312" width="110" height="11" fill="#f6dcdb" stroke="#c45c58" stroke-dasharray="4 2"/>
+    <text x="927" y="342" font-size="16" fill="#777" text-anchor="middle">⋮</text>
+  </g>
+  <text x="927" y="112" class="lb">Reference embeddings <tspan class="it" font-weight="700">E</tspan></text>
+  <text x="1000" y="190" font-size="12.5" fill="#555">original</text>
+  <text x="1000" y="304" font-size="12.5" fill="#555">scaled</text>
+  <text x="1000" y="320" font-size="12.5" fill="#555">(SAFA)</text>
+
+  <!-- SAFA scaled copies feeding the encoder -->
+  <g>
+    <image x="212" y="388" width="44" height="44" href="assets/ref_scale192.jpg" preserveAspectRatio="none"/>
+    <image x="262" y="388" width="44" height="44" href="assets/ref_scale128.jpg" preserveAspectRatio="none"/>
+    <image x="312" y="388" width="44" height="44" href="assets/ref_scale96.jpg" preserveAspectRatio="none"/>
+    <rect x="212" y="388" width="44" height="44" fill="none" stroke="#c45c58" stroke-dasharray="4 2"/>
+    <rect x="262" y="388" width="44" height="44" fill="none" stroke="#c45c58" stroke-dasharray="4 2"/>
+    <rect x="312" y="388" width="44" height="44" fill="none" stroke="#c45c58" stroke-dasharray="4 2"/>
+    <text x="234" y="448" class="sm">192</text><text x="284" y="448" class="sm">128</text><text x="334" y="448" class="sm">96 px</text>
+    <text x="284" y="470" class="sm" fill="#a0504c"><tspan class="it">U</tspan>(<tspan class="it">D<tspan font-size="9" dy="3">s</tspan></tspan><tspan dy="-3">(</tspan><tspan class="it">I</tspan>))  multi-scale DB · SAFA</text>
+    <path d="M110,325 C150,325 160,410 206,410" class="dg" marker-end="url(#ag)"/>
+    <path d="M360,410 L392,410 L392,290 L362,272" class="dg" marker-end="url(#ag)"/>
+  </g>
+
+  <!-- training (ArcFace) -->
+  <rect x="1012" y="370" width="1" height="1" fill="none"/>
+  <g>
+    <rect x="1010" y="62" width="104" height="0" fill="none"/>
+  </g>
+  <rect x="440" y="336" width="400" height="128" rx="12" fill="#fff" stroke="#c9a1d9" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="456" y="360" font-size="15" font-weight="600" fill="#6b3f86">Sub-center ArcFace  <tspan font-weight="400" font-size="12.5" fill="#666">(training only)</tspan></text>
+  <g transform="translate(520,412)">
+    <circle r="40" fill="#faf6fc" stroke="#c9a1d9"/>
+    <path d="M0,0 L0,-40 M0,0 L35,20 M0,0 L-35,20" stroke="#d9c4e6" stroke-dasharray="3 3"/>
+    <g fill="#d9534f"><circle cx="-18" cy="-28" r="2.6"/><circle cx="-26" cy="-18" r="2.6"/><circle cx="-12" cy="-32" r="2.6"/><circle cx="-30" cy="-6" r="2.6"/></g>
+    <g fill="#5a9e4b"><circle cx="24" cy="-22" r="2.6"/><circle cx="30" cy="-12" r="2.6"/><circle cx="18" cy="-30" r="2.6"/></g>
+    <g fill="#4a7fc1"><circle cx="-4" cy="30" r="2.6"/><circle cx="8" cy="33" r="2.6"/></g>
+    <g font-size="11" text-anchor="middle"><text x="-20" y="-20" fill="#a33">★</text><text x="-29" y="-1" fill="#a33">★</text><text x="24" y="-14" fill="#3d7a32">★</text><text x="2" y="28" fill="#2f5f9e">★</text></g>
+  </g>
+  <g font-size="13" fill="#444">
+    <text x="578" y="388">★ <tspan class="it">K</tspan> = 3 sub-centers per class</text>
+    <text x="578" y="408" class="it">cos θ<tspan font-size="9" dy="3">y</tspan><tspan dy="-3"> = max</tspan><tspan font-size="9" dy="3">k</tspan><tspan dy="-3"> ê</tspan><tspan font-size="9" dy="-5">⊤</tspan><tspan dy="5">w</tspan><tspan font-size="9" dy="3">y,k</tspan></text>
+    <text x="578" y="430">margin <tspan class="it">m</tspan> = 0.35, scale <tspan class="it">s</tspan> = 64</text>
+    <text x="578" y="450" fill="#777">7 augmentations · cached backbone features</text>
+  </g>
+  <path d="M868,232 L852,232 L852,340" class="dg" marker-end="url(#ag)"/>
+  <text x="800" y="300" font-size="12" fill="#888" text-anchor="end">loss on <tspan class="it">ê</tspan></text>
+  <text x="800" y="316" font-size="12" fill="#888" text-anchor="end">(updates <tspan class="it">g</tspan>, adapter)</text>
+
+  <!-- new product -->
+  <rect x="1012" y="400" width="104" height="62" rx="8" fill="#fff" stroke="#999" stroke-dasharray="4 3"/>
+  <text x="1064" y="422" class="sm">new product:</text>
+  <text x="1064" y="438" class="sm">add to <tspan class="it" font-weight="700">E</tspan></text>
+  <text x="1064" y="454" class="sm" fill="#777">no retraining</text>
+  <path d="M1064,400 L1064,352 L990,352" class="dg" marker-end="url(#ag)"/>
+
+  <!-- ================= 2. query ================= -->
+  <rect x="14" y="500" width="1116" height="346" rx="16" fill="#edf3fb" stroke="#9fb9dd" stroke-width="1.5"/>
+  <text x="34" y="532" class="ttl">2. Query <tspan font-size="16" fill="#777">(online)</tspan></text>
+  <image x="40" y="548" width="200" height="267" href="assets/scene.jpg" preserveAspectRatio="xMidYMid slice" filter="url(#sh)"/>
+  <text x="140" y="836" class="sm">Cart scene + GT boxes</text>
+  <!-- the query box in the scene thumbnail -->
+  <rect x="55" y="735" width="42" height="22" fill="none" stroke="#e07b25" stroke-width="2.5"/><path d="M97,746 C160,746 200,704 262,704" class="ar" marker-end="url(#a)"/>
+  <text x="300" y="664" class="sm">GT box crop</text>
+  <image x="268" y="674" width="120" height="61" href="assets/query.jpg" preserveAspectRatio="none" filter="url(#sh)"/>
+  <rect x="268" y="674" width="120" height="61" fill="none" stroke="#e07b25" stroke-width="2.5"/>
+  <text x="328" y="756" class="sm" fill="#666">217×110 px → 224²</text>
+  <path d="M390,704 L420,704" class="ar" marker-end="url(#a)"/>
+  <use href="#enc" x="424" y="634"/>
+  <text x="472" y="800" class="sm" fill="#888">shared weights</text>
+  <path d="M472,630 L472,600" class="dg"/><text x="482" y="596" font-size="12" fill="#888" text-anchor="start">same encoder as 1.</text>
+  <path d="M520,704 L546,704" class="ar" marker-end="url(#a)"/>
+  <g filter="url(#sh)">
+    <rect x="562" y="660" width="76" height="76" fill="#ccc"/>
+    <rect x="556" y="666" width="76" height="76" fill="#ddd"/>
+    <image x="550" y="672" width="76" height="76" href="assets/pca_query.png" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+  </g>
+  <text x="594" y="770" class="sm">patch tokens</text>
+  <path d="M644,704 L668,704" class="ar" marker-end="url(#a)"/>
+  <rect x="672" y="678" width="104" height="52" rx="9" class="ada"/>
+  <text x="724" y="700" class="lb" font-size="13.5">Weight</text>
+  <text x="724" y="718" class="lb" font-size="13.5">Adapter</text>
+  <path d="M776,704 L798,704" class="ar" marker-end="url(#a)"/>
+  <rect x="802" y="680" width="72" height="48" rx="8" class="box"/>
+  <text x="838" y="701" class="lb" font-size="13">mean</text>
+  <text x="838" y="718" class="lb" font-size="13">pool</text>
+  <path d="M874,704 L896,704" class="ar" marker-end="url(#a)"/>
+  <path d="M900,676 L956,690 L956,718 L900,732 Z" class="prj"/>
+  <text x="926" y="709" class="lb it" font-size="17">g</text>
+  <path d="M956,704 L984,704" class="ar" marker-end="url(#a)"/>
+  <rect x="992" y="698" width="110" height="12" fill="#f3b37c" stroke="#e07b25"/>
+  <text x="1047" y="686" class="lb">Query embedding <tspan class="it" font-weight="700">q</tspan></text>
+  <text x="1047" y="732" class="sm it" fill="#555">q ∈ ℝ²⁵⁶, ‖q‖ = 1</text>
+
+  <!-- ================= 3. matching ================= -->
+  <rect x="1144" y="14" width="642" height="832" rx="16" fill="#eaf5f5" stroke="#8fc4c4" stroke-width="1.5"/>
+  <text x="1164" y="46" class="ttl">3. Matching</text>
+
+  <!-- inputs -->
+  <path d="M982,240 L1080,240 L1080,330 L1166,330" class="ar" marker-end="url(#a)"/>
+  <text x="1090" y="320" font-size="13" class="it" font-weight="700" fill="#333">E</text>
+  <path d="M1102,704 L1124,704 L1124,382 L1166,382" class="ar" marker-end="url(#a)"/>
+  <text x="1132" y="400" font-size="13" class="it" font-weight="700" fill="#333">q</text>
+
+  <rect x="1170" y="314" width="136" height="84" rx="10" fill="#bfe0e0" stroke="#4f9a9a" stroke-width="1.5"/>
+  <text x="1238" y="346" class="lb" font-weight="600">Cosine</text>
+  <text x="1238" y="364" class="lb" font-weight="600">similarity</text>
+  <text x="1238" y="386" class="sm" fill="#3f6f6f">FAISS IndexFlatIP</text>
+  <path d="M1306,356 L1338,356" class="ar" marker-end="url(#a)"/>
+
+  <!-- scores per reference (real values for this query) -->
+  <g font-size="13" text-anchor="middle" font-family="'Cambria Math','Times New Roman',serif">
+    <rect x="1344" y="186" width="62" height="82" rx="6" fill="#fff" stroke="#d9534f" stroke-width="1.6"/>
+    <text x="1375" y="205">0.54</text><text x="1375" y="223">0.52</text><text x="1375" y="241">0.49</text><text x="1375" y="259">0.37</text>
+    <rect x="1344" y="282" width="62" height="82" rx="6" fill="#fff" stroke="#5a9e4b" stroke-width="1.6"/>
+    <text x="1375" y="301">0.50</text><text x="1375" y="319">0.47</text><text x="1375" y="337">0.41</text><text x="1375" y="356">⋮</text>
+    <rect x="1344" y="378" width="62" height="28" rx="6" fill="#fff" stroke="#4a7fc1" stroke-width="1.6"/>
+    <text x="1375" y="397">0.40</text>
+    <text x="1375" y="430" font-size="18" fill="#777">⋮</text>
+  </g>
+  <text x="1375" y="458" class="sm">scores per</text>
+  <text x="1375" y="474" class="sm">reference</text>
+
+  <!-- aggregation -->
+  <path d="M1406,296 L1430,296" class="ar" marker-end="url(#a)"/>
+  <rect x="1434" y="250" width="132" height="92" rx="10" fill="#bfe0e0" stroke="#4f9a9a" stroke-width="1.5"/>
+  <text x="1500" y="276" class="lb" font-weight="600">Aggregation</text>
+  <text x="1500" y="300" class="sm">1-NN: max<tspan font-size="9" dy="3" class="it">i∈c</tspan></text>
+  <text x="1500" y="322" class="sm">Proto: <tspan class="it">q</tspan><tspan font-size="9" dy="-5">⊤</tspan><tspan dy="5" class="it">μ</tspan><tspan font-size="9" dy="3" class="it">c</tspan></text>
+  <path d="M1566,296 L1590,296" class="ar" marker-end="url(#a)"/>
+
+  <!-- scores per class -->
+  <g font-size="13" text-anchor="middle" font-family="'Cambria Math','Times New Roman',serif">
+    <rect x="1596" y="216" width="58" height="28" rx="6" fill="#fff" stroke="#d9534f" stroke-width="1.6"/><text x="1625" y="235">0.52</text>
+    <rect x="1596" y="254" width="58" height="28" rx="6" fill="#fff" stroke="#5a9e4b" stroke-width="1.6"/><text x="1625" y="273">0.43</text>
+    <rect x="1596" y="292" width="58" height="28" rx="6" fill="#fff" stroke="#4a7fc1" stroke-width="1.6"/><text x="1625" y="311">0.40</text>
+    <text x="1625" y="346" font-size="18" fill="#777">⋮</text>
+  </g>
+  <text x="1625" y="372" class="sm">scores per</text>
+  <text x="1625" y="388" class="sm">class (proto)</text>
+  <path d="M1654,270 L1678,270" class="ar" marker-end="url(#a)"/>
+  <rect x="1682" y="248" width="88" height="44" rx="9" fill="#bfe0e0" stroke="#4f9a9a" stroke-width="1.5"/>
+  <text x="1726" y="276" class="lb" font-weight="600">Argmax</text>
+  <path d="M1726,292 L1726,520" class="ar" marker-end="url(#a)"/>
+
+  <!-- result -->
+  <rect x="1166" y="526" width="600" height="300" rx="12" fill="#fff" stroke="#8fc4c4" stroke-width="1.4"/>
+  <text x="1186" y="556" font-size="16" font-weight="600" fill="#333">Predicted class ID</text>
+  <image x="1186" y="574" width="150" height="76" href="assets/query.jpg" preserveAspectRatio="none" filter="url(#sh)"/>
+  <rect x="1186" y="574" width="150" height="76" fill="none" stroke="#e07b25" stroke-width="2.5"/>
+  <text x="1261" y="670" class="sm">query</text>
+  <text x="1356" y="618" font-size="26" fill="#555">→</text>
+  <image x="1394" y="574" width="76" height="76" href="assets/ref_ojingeo.jpg" preserveAspectRatio="xMidYMid slice" filter="url(#sh)"/>
+  <rect x="1394" y="574" width="76" height="76" fill="none" stroke="#d9534f" stroke-width="3"/>
+  <text x="1432" y="670" class="sm">농심 오징어짬뽕 컵 ✓</text>
+  <!-- bar chart of prototype scores (real) -->
+  <g>
+    <line x1="1520" y1="660" x2="1748" y2="660" stroke="#555"/>
+    <line x1="1520" y1="660" x2="1520" y2="566" stroke="#555"/>
+    <rect x="1534" y="660" width="30" height="0" fill="none"/>
+    <rect x="1534" y="577" width="30" height="83" fill="#e8908d" stroke="#c45c58"/>
+    <rect x="1578" y="591" width="30" height="69" fill="#9ccc8e" stroke="#5a9e4b"/>
+    <rect x="1622" y="596" width="30" height="64" fill="#9dbde8" stroke="#4a7fc1"/>
+    <rect x="1666" y="602" width="30" height="58" fill="#d8d8d8" stroke="#999"/>
+    <rect x="1710" y="604" width="30" height="56" fill="#d8d8d8" stroke="#999"/>
+    <g font-size="11" fill="#444" text-anchor="middle" font-family="'Cambria Math','Times New Roman',serif">
+      <text x="1549" y="572">.515</text><text x="1593" y="586">.429</text><text x="1637" y="591">.395</text><text x="1681" y="597">.359</text><text x="1725" y="599">.348</text>
+    </g>
+    <g font-size="10.5" fill="#444" text-anchor="end">
+      <text transform="translate(1554,672) rotate(-35)">오징어짬뽕 컵</text>
+      <text transform="translate(1598,672) rotate(-35)">육개장 big</text>
+      <text transform="translate(1642,672) rotate(-35)">신라면 컵 6입</text>
+      <text transform="translate(1686,672) rotate(-35)">웰치스 그레이프</text>
+      <text transform="translate(1730,672) rotate(-35)">알로에 제로</text>
+    </g>
+  </g>
+  <line x1="1186" y1="740" x2="1746" y2="740" stroke="#e3e3e3"/>
+  <g font-size="12.5" fill="#555">
+    <text x="1186" y="764"><tspan font-size="15">❄</tspan> frozen    <tspan font-size="14">🔥</tspan> trainable    <tspan fill="#6aa364">▭</tspan> dashed: optional / training only</text>
+    <text x="1186" y="788">Scores are the actual cosine values of the Stage 2 model (seed 42) for this query.</text>
+    <text x="1186" y="810">Localization is outside the evaluated pipeline: queries are GT-box crops.</text>
+  </g>
+</svg>

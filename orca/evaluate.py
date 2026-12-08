@@ -16,7 +16,7 @@ import yaml
 
 from orca.config import DEFAULTS, add_config_args, load_config, resolve_path
 from orca.data.coco import prepare_cache
-from orca.engine import Evaluator, build_model, get_device, split_queries
+from orca.engine import Evaluator, build_model, get_device, load_model_state, split_queries
 
 MODEL_KEYS = ("backbone", "embedding_dim", "loss", "subcenters", "img_size", "trainable_blocks",
               "pooling", "adapter", "adapter_ratio")
@@ -50,14 +50,17 @@ def main(argv=None):
         if k in MODEL_KEYS:
             raise ValueError(f"{k} comes from the checkpoint and cannot be overridden")
         cfg[k] = override[k]
-    cfg["pretrained"] = False  # weights come from the checkpoint
+    # The checkpoint holds only the trained head/adapter (engine.model_state skips the frozen backbone),
+    # so the frozen DINOv2 weights must be loaded from their pretrained source. pretrained=False
+    # would silently evaluate a random backbone whenever features are not in the cache.
+    cfg["pretrained"] = True
 
     data = prepare_cache(cfg)
     if data["class_names"] != ckpt["class_names"]:
         raise ValueError("Checkpoint classes differ from the current annotation files")
     device = get_device(cfg)
     model, _ = build_model(cfg, len(data["class_names"]))
-    model.load_state_dict(ckpt["model"])
+    load_model_state(model, ckpt["model"])
     model.to(device)
 
     evaluator = Evaluator(data, cfg, device)

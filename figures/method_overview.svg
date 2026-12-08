@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+  <defs>
+    <marker id="ab" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f4e8c"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e0701a"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+    <clipPath id="r6"><rect width="100%" height="100%" rx="6"/></clipPath>
+    <style>
+      .t{font-size:17px;font-weight:700;fill:#13263f}
+      .s{font-size:12.5px;fill:#3b4a5e}
+      .xs{font-size:11px;fill:#4a5668}
+      .lab{font-size:11px;fill:#24324a;text-anchor:middle}
+      .mid{text-anchor:middle}
+      .blk{font-size:13.5px;font-weight:700;fill:#13263f;text-anchor:middle}
+      .bl{stroke:#1f4e8c;stroke-width:2.6;fill:none}
+      .or{stroke:#e0701a;stroke-width:2.6;fill:none}
+      .gr{stroke:#555;stroke-width:2;fill:none}
+      .img{stroke:#c9d3df;stroke-width:1}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#ffffff"/>
+
+  <!-- column headers -->
+  <g font-size="14" font-weight="700" fill="#6b7a90">
+    <text x="20" y="28">① 입력 데이터</text>
+    <text x="336" y="28">② 영역 자르기</text>
+    <text x="530" y="28">③ 임베딩 네트워크 f(·)  — 참조·질의 공유</text>
+    <text x="872" y="28">④ 학습 · DB 구성 (오프라인)</text>
+    <text x="1200" y="28">⑤ 검색 (온라인)</text>
+  </g>
+
+  <!-- ===== ① references ===== -->
+  <rect x="20" y="42" width="290" height="318" rx="10" fill="#eef4fb" stroke="#9db8d9" stroke-width="1.5"/>
+  <text x="36" y="68" class="t">소수샷 참조 이미지</text>
+  <text x="36" y="88" class="s">110개 상품 · 608장 · 클래스당 평균 5.5장</text>
+  <g>
+    <image x="36"  y="100" width="80" height="80" href="assets/ref_ojingeo.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="125" y="100" width="80" height="80" href="assets/ref_pocari.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="214" y="100" width="80" height="80" href="assets/ref_milkis.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <rect x="36" y="100" width="80" height="80" class="img" fill="none"/><rect x="125" y="100" width="80" height="80" class="img" fill="none"/><rect x="214" y="100" width="80" height="80" class="img" fill="none"/>
+    <text x="76" y="196" class="lab">오징어짬뽕 컵</text><text x="165" y="196" class="lab">포카리스웨트</text><text x="254" y="196" class="lab">밀키스 캔</text>
+    <image x="36"  y="208" width="80" height="80" href="assets/ref_chamisul.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="125" y="208" width="80" height="80" href="assets/ref_bacchus.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <rect x="36" y="208" width="80" height="80" class="img" fill="none"/><rect x="125" y="208" width="80" height="80" class="img" fill="none"/>
+    <text x="76" y="304" class="lab">참이슬 fresh</text><text x="165" y="304" class="lab">박카스F</text>
+    <text x="254" y="254" font-size="26" fill="#6b7a90" class="mid">· · ·</text>
+  </g>
+  <text x="36" y="330" class="xs">물류센터에서 박스·묶음 단위로 촬영</text>
+  <text x="36" y="347" class="xs">(박스 긴 변 중앙값 ≈ 2,500px)</text>
+
+  <!-- ===== ① query scene ===== -->
+  <rect x="20" y="376" width="290" height="446" rx="10" fill="#fdf2e8" stroke="#eab38a" stroke-width="1.5"/>
+  <text x="36" y="402" class="t">카트 장면 질의</text>
+  <text x="36" y="422" class="s">검증 장면 40장 · 정답 박스 180개</text>
+  <image x="36" y="432" width="186" height="248" href="assets/scene.jpg" preserveAspectRatio="xMidYMid slice"/>
+  <rect x="36" y="432" width="186" height="248" class="img" fill="none"/>
+  <g class="xs">
+    <text x="232" y="452" font-weight="700" fill="#b0560f">어려운 점</text>
+    <text x="232" y="474">· 랩 포장·</text><text x="240" y="489">  조명 차이</text>
+    <text x="232" y="511">· 철망 가림</text>
+    <text x="232" y="533">· 밀집 진열</text>
+    <text x="232" y="555">· 작은 크기</text>
+  </g>
+  <text x="36" y="702" class="xs">질의 박스 긴 변 중앙값 ≈ 180px</text>
+  <text x="36" y="720" class="xs">(참조보다 약 14배 작음)</text>
+  <text x="36" y="746" class="xs">주황 테두리: 예시 질의 (오징어짬뽕 컵)</text>
+  <text x="36" y="764" class="xs">흰 테두리: 같은 장면의 다른 정답 박스</text>
+  <text x="36" y="800" class="xs" fill="#7a5233">위치 검출은 평가 범위 밖 → 정답 박스로 자름</text>
+
+  <!-- ===== ② crop ===== -->
+  <rect x="336" y="42" width="168" height="780" rx="10" fill="#f6f7f9" stroke="#c4ccd6" stroke-width="1.5"/>
+  <text x="420" y="68" class="blk">박스 그대로 자르기</text>
+  <text x="420" y="86" class="xs mid">(여백 0, region_pad = 0)</text>
+  <text x="420" y="104" class="xs mid">→ 224×224 늘려 맞춤 (squash)</text>
+  <!-- reference crop -->
+  <image x="360" y="140" width="120" height="120" href="assets/ref_ojingeo.jpg" preserveAspectRatio="none"/>
+  <rect x="360" y="140" width="120" height="120" class="img" fill="none"/>
+  <text x="420" y="278" class="xs mid">참조 224×224</text>
+  <!-- query crop -->
+  <image x="350" y="470" width="140" height="71" href="assets/query.jpg" preserveAspectRatio="none"/>
+  <rect x="350" y="470" width="140" height="71" fill="none" stroke="#e0701a" stroke-width="2"/>
+  <text x="420" y="558" class="xs mid">질의 박스 (217×110px)</text>
+  <path d="M420,566 L420,592" class="or" marker-end="url(#ao)"/>
+  <image x="360" y="598" width="120" height="120" href="assets/query_224.jpg" preserveAspectRatio="none"/>
+  <rect x="360" y="598" width="120" height="120" fill="none" stroke="#e0701a" stroke-width="2"/>
+  <text x="420" y="736" class="xs mid">질의 224×224</text>
+  <text x="420" y="790" class="xs mid" fill="#6b7a90">여백 0.1 → 0: +11.1%p</text>
+  <text x="420" y="806" class="xs mid" fill="#6b7a90">(고정 cls, p = 0.002)</text>
+
+  <!-- arrows ① -> ② -->
+  <path d="M310,200 L354,200" class="bl" marker-end="url(#ab)"/>
+  <circle cx="89" cy="616" r="3.5" fill="#e0701a"/><path d="M89,616 L222,616 C300,616 290,505 344,505" class="or" marker-end="url(#ao)"/>
+
+  <!-- ===== ③ encoder ===== -->
+  <rect x="530" y="42" width="310" height="780" rx="12" fill="#eef4fb" stroke="#5f86b8" stroke-width="2"/>
+  <!-- frozen backbone -->
+  <rect x="548" y="58" width="274" height="230" rx="9" fill="#dbe7f5" stroke="#7d9ec7"/>
+  <text x="566" y="86" font-size="22" fill="#3a7bd5">❄</text>
+  <text x="594" y="84" class="t" style="font-size:16px">DINOv2 ViT-S/14 (고정)</text>
+  <text x="594" y="103" class="xs">사전학습 가중치 그대로, 학습 안 함</text>
+  <image x="566" y="116" width="128" height="128" href="assets/pca_query.png" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+  <rect x="566" y="116" width="128" height="128" fill="none" stroke="#5f86b8"/>
+  <g class="xs">
+    <text x="706" y="132">패치 토큰</text>
+    <text x="706" y="148">16×16개 × 384-D</text>
+    <text x="706" y="172">+ CLS 토큰 1개</text>
+    <text x="706" y="204" fill="#6b7a90">왼쪽: 질의의 실제</text>
+    <text x="706" y="219" fill="#6b7a90">패치 특징 PCA</text>
+    <text x="706" y="234" fill="#6b7a90">(3성분 → RGB)</text>
+  </g>
+  <text x="566" y="270" class="xs">로고 영역이 참조와 같은 색으로 묶임</text>
+  <path d="M685,288 L685,314" class="gr" marker-end="url(#ag)"/>
+  <!-- adapter (optional) -->
+  <rect x="548" y="318" width="274" height="104" rx="9" fill="#fff7ee" stroke="#e0701a" stroke-dasharray="6 4" stroke-width="1.6"/>
+  <text x="560" y="340" font-size="13.5" font-weight="700" fill="#b0560f">Weight Adapter (DAFA) · 3단계, 선택</text>
+  <text x="560" y="362" class="xs" font-style="italic">a = σ(W₂ ReLU(W₁ t)),  t′ = 0.6·(a⊙t) + 0.4·t</text>
+  <text x="560" y="381" class="xs">패치 토큰마다 채널 가중치 → 배경 억제</text>
+  <text x="560" y="400" class="xs">초기값 ≈ 항등 (W₂ = 0, 편향 4)</text>
+  <text x="560" y="416" class="xs" fill="#8a6a4a">2단계 결과에는 미사용</text>
+  <path d="M685,422 L685,446" class="gr" marker-end="url(#ag)"/>
+  <!-- pooling -->
+  <rect x="566" y="450" width="238" height="56" rx="8" fill="#ffffff" stroke="#7d9ec7"/>
+  <text x="685" y="473" class="blk">패치 토큰 평균</text>
+  <text x="685" y="492" class="xs mid">박스 영역 전체를 고르게 반영 (384-D)</text>
+  <path d="M685,506 L685,530" class="gr" marker-end="url(#ag)"/>
+  <!-- projection -->
+  <rect x="566" y="534" width="238" height="56" rx="8" fill="#1f4e8c"/>
+  <text x="685" y="557" class="blk" fill="#ffffff" style="fill:#fff">투영층 384 → 256  (학습)</text>
+  <text x="685" y="576" class="xs mid" style="fill:#d7e3f3">선형층, head_lr 1e-3</text>
+  <path d="M685,590 L685,614" class="gr" marker-end="url(#ag)"/>
+  <!-- l2 -->
+  <rect x="566" y="618" width="238" height="56" rx="8" fill="#ffffff" stroke="#7d9ec7"/>
+  <text x="685" y="641" class="blk">L2 정규화</text>
+  <text x="685" y="660" class="xs mid">e = g(h) / ‖g(h)‖ ∈ ℝ²⁵⁶  (h: 패치 평균)</text>
+  <text x="685" y="708" class="xs mid">학습 손실과 검색이 같은 정규화 벡터 e를 사용</text>
+  <g class="xs">
+    <text x="560" y="752" font-weight="700" fill="#13263f">구성 비교 (ViT-S, 질의 180개, nn1)</text>
+    <text x="560" y="772">고정 cls 30.0% · 고정 패치평균 33.3%</text>
+    <text x="560" y="790">+ 투영층·ArcFace 학습 43.7 ± 2.2% (5시드)</text>
+    <text x="560" y="808">  클래스 프로토타입 검색 50.4 ± 1.8%</text>
+  </g>
+
+  <!-- arrows ② -> ③ -->
+  <path d="M480,200 L520,200 L520,172 L560,172" class="bl" marker-end="url(#ab)"/>
+  <path d="M480,658 L512,658 L512,200" class="or"/>
+  <path d="M512,200 L512,190 L558,190" class="or" marker-end="url(#ao)"/>
+
+  <!-- ===== ④ training ===== -->
+  <rect x="872" y="42" width="300" height="400" rx="10" fill="#f3effa" stroke="#a48fcc" stroke-width="1.5"/>
+  <text x="888" y="68" class="t">Sub-center ArcFace 학습</text>
+  <text x="888" y="88" class="s">참조 이미지만 사용 · 백본 고정</text>
+  <!-- angular embedding sketch -->
+  <g transform="translate(1022,215)">
+    <circle r="92" fill="#ffffff" stroke="#c9bfe3" stroke-width="1.5"/>
+    <path d="M0,0 L0,-92 M0,0 L80,46 M0,0 L-80,46" stroke="#c9bfe3" stroke-dasharray="4 4"/>
+    <!-- class A (blue) -->
+    <g fill="#3a7bd5"><circle cx="-40" cy="-62" r="4"/><circle cx="-52" cy="-50" r="4"/><circle cx="-30" cy="-72" r="4"/><circle cx="-64" cy="-30" r="4"/><circle cx="-70" cy="-18" r="4"/><circle cx="-20" cy="-48" r="4"/></g>
+    <g fill="#3a7bd5" stroke="#fff" stroke-width="1"><path d="M-44,-58 l3,7 7,0 -6,4 2,7 -6,-4 -6,4 2,-7 -6,-4 7,0z" transform="translate(4,-6)"/><path d="M-68,-26 l3,7 7,0 -6,4 2,7 -6,-4 -6,4 2,-7 -6,-4 7,0z" transform="translate(4,-6)"/></g>
+    <!-- class B (orange) -->
+    <g fill="#e0701a"><circle cx="58" cy="-48" r="4"/><circle cx="70" cy="-30" r="4"/><circle cx="48" cy="-62" r="4"/><circle cx="78" cy="-12" r="4"/><circle cx="36" cy="-38" r="4"/></g>
+    <g fill="#e0701a" stroke="#fff" stroke-width="1"><path d="M60,-44 l3,7 7,0 -6,4 2,7 -6,-4 -6,4 2,-7 -6,-4 7,0z" transform="translate(4,-6)"/></g>
+    <!-- class C (green) -->
+    <g fill="#2e9e6b"><circle cx="-8" cy="70" r="4"/><circle cx="12" cy="78" r="4"/><circle cx="-26" cy="62" r="4"/><circle cx="26" cy="60" r="4"/><circle cx="4" cy="52" r="4"/></g>
+    <g fill="#2e9e6b" stroke="#fff" stroke-width="1"><path d="M-14,64 l3,7 7,0 -6,4 2,7 -6,-4 -6,4 2,-7 -6,-4 7,0z" transform="translate(4,-6)"/><path d="M18,66 l3,7 7,0 -6,4 2,7 -6,-4 -6,4 2,-7 -6,-4 7,0z" transform="translate(4,-6)"/></g>
+  </g>
+  <g class="xs">
+    <text x="888" y="330">★ 클래스당 서브센터 K = 3 (포장·각도별 모드)</text>
+    <text x="888" y="348">각도 마진 m = 0.35, 스케일 s = 64</text>
+    <text x="888" y="372">증강 7종: 원본·랜덤 크롭·컷아웃 5방향</text>
+    <text x="888" y="390">백본 특징을 한 번만 계산해 캐시</text>
+    <text x="888" y="408">→ 30 에폭, 에폭당 1초 미만 (CPU)</text>
+    <text x="888" y="430" fill="#6b5a8e">체크포인트: 장면 단위 2-fold holdout</text>
+  </g>
+  <!-- ===== ④ multi-scale DB ===== -->
+  <rect x="872" y="460" width="300" height="214" rx="10" fill="#eef7f1" stroke="#8cc3a3" stroke-width="1.5"/>
+  <text x="888" y="486" class="t">다중 스케일 DB (SAFA)</text>
+  <text x="888" y="505" class="s">5단계 · 참조를 줄였다 키워 함께 저장</text>
+  <g>
+    <image x="888"  y="518" width="62" height="62" href="assets/ref_ojingeo.jpg" preserveAspectRatio="none"/>
+    <image x="958"  y="518" width="62" height="62" href="assets/ref_scale192.jpg" preserveAspectRatio="none"/>
+    <image x="1028" y="518" width="62" height="62" href="assets/ref_scale128.jpg" preserveAspectRatio="none"/>
+    <image x="1098" y="518" width="62" height="62" href="assets/ref_scale96.jpg" preserveAspectRatio="none"/>
+    <rect x="888" y="518" width="62" height="62" class="img" fill="none"/><rect x="958" y="518" width="62" height="62" class="img" fill="none"/><rect x="1028" y="518" width="62" height="62" class="img" fill="none"/><rect x="1098" y="518" width="62" height="62" class="img" fill="none"/>
+    <text x="919" y="596" class="lab">원본</text><text x="989" y="596" class="lab">192px</text><text x="1059" y="596" class="lab">128px</text><text x="1129" y="596" class="lab">96px</text>
+  </g>
+  <text x="888" y="620" class="xs">질의 크기 분포(긴 변 95~400px)에 맞춘 스케일</text>
+  <text x="888" y="638" class="xs">같은 임베딩 네트워크로 인코딩 → 같은 클래스 라벨</text>
+  <text x="888" y="660" class="xs" fill="#3d7a57">모델 변경·재학습 없이 DB만 확장</text>
+
+  <!-- arrows ③ -> ④ -->
+  <path d="M804,646 L852,646 L852,250 L926,250" class="bl" stroke-dasharray="7 5" marker-end="url(#ab)"/>
+  <text x="858" y="240" class="xs" fill="#1f4e8c">학습 시</text>
+  <path d="M852,646 L852,700 L1190,700 L1190,232 L1228,232" class="bl" marker-end="url(#ab)"/>
+  <text x="900" y="694" class="xs" fill="#1f4e8c">참조 임베딩 → DB 구축</text>
+  <path d="M1160,549 L1190,549" class="bl"/>
+
+  <!-- ===== ⑤ DB ===== -->
+  <rect x="1360" y="42" width="222" height="52" rx="9" fill="#f6f7f9" stroke="#c4ccd6"/>
+  <text x="1471" y="63" class="xs mid" font-weight="700" fill="#13263f">새 상품 추가 = 참조 임베딩만 추가</text>
+  <text x="1471" y="81" class="xs mid">재학습 없음</text>
+  <path d="M1360,68 L1338,68 L1338,104" class="gr" stroke-dasharray="5 4" marker-end="url(#ag)"/>
+  <g>
+    <path d="M1230,128 L1230,286 A100,22 0 0 0 1430,286 L1430,128" fill="#dbe7f5" stroke="#5f86b8" stroke-width="1.8"/>
+    <ellipse cx="1330" cy="128" rx="100" ry="22" fill="#eaf1fa" stroke="#5f86b8" stroke-width="1.8"/>
+    <image x="1250" y="158" width="44" height="44" href="assets/ref_ojingeo.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="1300" y="158" width="44" height="44" href="assets/ref_pocari.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <image x="1350" y="158" width="44" height="44" href="assets/ref_milkis.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <text x="1408" y="186" font-size="16" fill="#5f86b8">…</text>
+    <text x="1330" y="230" class="blk">임베딩 DB</text>
+    <text x="1330" y="250" class="xs mid">(e, 클래스) 쌍 · 608장 × 스케일 수</text>
+    <text x="1330" y="268" class="xs mid">e ∈ ℝ²⁵⁶, L2 정규화</text>
+  </g>
+  <path d="M1330,310 L1330,344" class="bl" marker-end="url(#ab)"/>
+  <!-- FAISS -->
+  <rect x="1230" y="348" width="200" height="64" rx="9" fill="#e3f4ee" stroke="#5fae8d" stroke-width="1.8"/>
+  <text x="1330" y="374" class="blk">FAISS 최근접 검색</text>
+  <text x="1330" y="394" class="xs mid">IndexFlatIP = 코사인 유사도</text>
+  <!-- query arrow into FAISS -->
+  <path d="M804,668 L840,668 L840,760 L1210,760 L1210,380 L1226,380" class="or" marker-end="url(#ao)"/>
+  <text x="900" y="754" class="xs" fill="#b0560f">질의 임베딩 q</text>
+  <!-- methods -->
+  <path d="M1330,412 L1330,430 M1272,430 L1388,430 M1272,430 L1272,446 M1388,430 L1388,446" class="gr"/>
+  <path d="M1272,440 L1272,448" class="gr" marker-end="url(#ag)"/><path d="M1388,440 L1388,448" class="gr" marker-end="url(#ag)"/>
+  <rect x="1212" y="452" width="120" height="70" rx="8" fill="#f6f7f9" stroke="#9aa6b5"/>
+  <text x="1272" y="476" class="blk">1-NN</text>
+  <text x="1272" y="494" class="xs mid">가장 가까운</text>
+  <text x="1272" y="510" class="xs mid">참조의 클래스</text>
+  <rect x="1340" y="452" width="132" height="70" rx="8" fill="#f6f7f9" stroke="#9aa6b5"/>
+  <text x="1406" y="476" class="blk">클래스 프로토타입</text>
+  <text x="1406" y="494" class="xs mid">클래스별 평균</text>
+  <text x="1406" y="510" class="xs mid">임베딩과 비교</text>
+  <path d="M1272,522 L1272,540 L1406,540 L1406,522 M1340,540 L1340,558" class="gr"/>
+  <path d="M1340,550 L1340,560" class="gr" marker-end="url(#ag)"/>
+  <!-- result card -->
+  <rect x="1212" y="564" width="370" height="196" rx="10" fill="#e9f6f0" stroke="#5fae8d" stroke-width="1.8"/>
+  <text x="1228" y="588" class="t" style="font-size:15px">예측 결과 (실제 출력, 프로토타입)</text>
+  <image x="1228" y="600" width="104" height="53" href="assets/query.jpg" preserveAspectRatio="none"/>
+  <rect x="1228" y="600" width="104" height="53" fill="none" stroke="#e0701a" stroke-width="2"/>
+  <text x="1280" y="670" class="lab">질의</text>
+  <g>
+    <image x="1350" y="600" width="44" height="44" href="assets/ref_ojingeo.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <rect x="1350" y="600" width="44" height="44" fill="none" stroke="#2e9e6b" stroke-width="2.5"/>
+    <text x="1402" y="616" font-size="13" font-weight="700" fill="#1d6b47">1  농심 오징어짬뽕 컵  ✓</text>
+    <rect x="1402" y="624" width="150" height="8" rx="4" fill="#2e9e6b"/>
+    <image x="1350" y="652" width="36" height="36" href="assets/ref_yukgaejang.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <text x="1402" y="666" class="xs">2  오뚜기 육개장 big</text>
+    <rect x="1402" y="672" width="96" height="6" rx="3" fill="#9fc9b4"/>
+    <image x="1350" y="696" width="36" height="36" href="assets/ref_shin6.jpg" preserveAspectRatio="xMidYMid slice"/>
+    <text x="1402" y="710" class="xs">3  농심 신라면 컵 6개입</text>
+    <rect x="1402" y="716" width="80" height="6" rx="3" fill="#9fc9b4"/>
+  </g>
+  <text x="1228" y="750" class="xs" fill="#4a6b5b">순위 막대는 설명용 (점수 아님)</text>
+
+  <!-- ===== legend / footer ===== -->
+  <rect x="20" y="840" width="1562" height="44" rx="8" fill="#f2f4f7"/>
+  <path d="M40,862 L88,862" class="bl" marker-end="url(#ab)"/><text x="96" y="866" class="s">참조 경로 (오프라인: 학습·DB 구축)</text>
+  <path d="M330,862 L378,862" class="or" marker-end="url(#ao)"/><text x="386" y="866" class="s">질의 경로 (온라인: 검색)</text>
+  <path d="M582,862 L630,862" class="bl" stroke-dasharray="7 5"/><text x="638" y="866" class="s">학습 시에만</text>
+  <rect x="740" y="852" width="28" height="18" rx="4" fill="#fff7ee" stroke="#e0701a" stroke-dasharray="5 3"/><text x="776" y="866" class="s">선택 모듈 (단계별 실험)</text>
+  <text x="960" y="866" class="s">평가: 정답 박스 질의 180개 · 장면 단위 2-fold holdout · 시드 5개 · 장면 부트스트랩 95% CI</text>
+</svg>

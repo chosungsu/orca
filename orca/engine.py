@@ -18,7 +18,7 @@ from tqdm.auto import tqdm
 from orca.config import resolve_path
 from orca.data.augment import build_transform
 from orca.data.datasets import ImageDataset, PKSampler, augmented_dataset, concat_labels
-from orca.features import cached_features, concat_features, embed_cached
+from orca.features import cached_features, concat_features, embed_cached, load_concat
 from orca.losses import PAIR_LOSSES, build_loss
 from orca.metrics import evaluate_scores, flatten, metrics_from_predictions
 from orca.models.backbones import build_backbone
@@ -52,6 +52,26 @@ def cpu_state(module: nn.Module) -> dict:
     return {k: v.detach().cpu().clone() for k, v in module.state_dict().items()}
 
 
+def model_state(model: nn.Module) -> dict:
+    """State to keep/save. A frozen backbone (trainable_blocks 0) is left out: it is the
+    pretrained weights, rebuilt by build_model, so checkpoints hold only the trained parts."""
+    state = cpu_state(model)
+    if getattr(model, "trainable_blocks", -1) == 0:
+        state = {k: v for k, v in state.items() if not k.startswith("backbone.")}
+    return state
+
+
+def load_model_state(model: nn.Module, state: dict) -> None:
+    """Load a state saved by model_state (with or without the frozen backbone)."""
+    if any(k.startswith("backbone.") for k in state):
+        model.load_state_dict(state)
+        return
+    missing, unexpected = model.load_state_dict(state, strict=False)
+    bad = [k for k in missing if not k.startswith("backbone.")] + list(unexpected)
+    if bad:
+        raise RuntimeError(f"checkpoint does not match the model: {bad[:5]}")
+
+
 def split_queries(queries: pd.DataFrame, cfg) -> tuple[pd.DataFrame | None, pd.DataFrame]:
     """Return (selection set, report set) split by scene, per cfg['selection']."""
     if cfg["selection"] == "holdout":
@@ -81,7 +101,7 @@ def load_init_checkpoint(model, head, cfg, seed: int) -> str:
     """LP-FT: start from a stage 2/3 checkpoint (same pooling/adapter/projection)."""
     path = resolve_path(str(cfg["init_checkpoint"]).replace("{seed}", str(seed)))
     ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    model.load_state_dict(ckpt["model"])
+    load_model_state(model, ckpt["model"])
     if head is not None and ckpt.get("head"):
         try:
             head.load_state_dict(ckpt["head"])
@@ -136,7 +156,9 @@ class Evaluator:
                                cfg["downscale_range"], cfg["resize_mode"], cfg["db_scales"],
                                seed=seed * 1000)
         if cfg["feature_cache"]:
-            db_emb, db_lab = self._embed(model, db, "DB", seed)
+            # a DB of "original" crops (at any db_scales) has no random draws: share it across seeds
+            random_db = any(a != "original" for a in cfg["db_augs"])
+            db_emb, db_lab = self._embed(model, db, "DB", seed if random_db else None)
         else:
             seed_everything(seed)
             db_emb, db_lab = extract(model, db, cfg, self.device, "embed DB")
@@ -201,6 +223,8 @@ def _image_train_batches(data, cfg, device, seed, mean, std):
 def _cached_train_batches(model, data, cfg, device, seed):
     """feature_cache path: stored backbone features of feature_cache_views draws per augmentation."""
     mean, std = model.backbone.mean, model.backbone.std
+    # full patch tokens (adapter on patches) are large: keep only the current view in memory
+    lazy = model.needs_patches
     views = []
     for v in range(int(cfg["feature_cache_views"])):
         parts = []
@@ -210,9 +234,21 @@ def _cached_train_batches(model, data, cfg, device, seed):
             ds = augmented_dataset(data["train"], [name], cfg["img_size"], mean, std,
                                    cfg["downscale_range"], cfg["resize_mode"],
                                    seed=None if vs is None else vs * 1000 + j)
-            parts.append(cached_features(model, ds, cfg, device, vs, f"features {name} view {v}"))
-        views.append(concat_features(parts))
-    labels_np = views[0]["label"].numpy()
+            parts.append(cached_features(model, ds, cfg, device, vs, f"features {name} view {v}",
+                                         load=not lazy))
+        views.append(parts if lazy else concat_features(parts))
+    current = {"v": None, "f": None}
+
+    def view(v):
+        if not lazy:
+            return views[v]
+        if current["v"] != v:
+            current["f"] = None  # free the previous view before loading the next one
+            current["f"] = load_concat(views[v])
+            current["v"] = v
+        return current["f"]
+
+    labels_np = view(0)["label"].numpy()
     pair = cfg["loss"] in PAIR_LOSSES
     sampler = PKSampler(labels_np, cfg["batch_size"], cfg["pk_k"], seed) if pair else None
     g = torch.Generator()
@@ -220,7 +256,7 @@ def _cached_train_batches(model, data, cfg, device, seed):
     bs = cfg["batch_size"]
 
     def batches(epoch):
-        f = views[(epoch - 1) % len(views)]
+        f = view((epoch - 1) % len(views))
         if pair:
             index_batches = list(sampler)
         else:
@@ -230,6 +266,27 @@ def _cached_train_batches(model, data, cfg, device, seed):
             idx = torch.as_tensor(idx)
             yield ({k: v[idx].to(device) for k, v in f.items() if k != "label"}, f["label"][idx])
     return batches
+
+
+def train_holdout_split(data: dict, cfg: dict) -> tuple[dict, pd.DataFrame]:
+    """Selection set taken from the reference (training) images: one image per class that has at
+    least two references (9 of 110 classes have one image and stay in training only). The held-out
+    images leave both the training set and the reference DB, so they are unseen by the identifier.
+    The split is fixed by holdout_seed and written to outputs/selection/train_holdout.csv."""
+    train = data["train"].reset_index(drop=True)
+    rng = np.random.default_rng(cfg["holdout_seed"])
+    counts = train["label"].value_counts()
+    hold_idx = sorted(int(rng.choice(grp.index.to_numpy()))
+                      for _, grp in train.groupby("label") if counts[grp["label"].iloc[0]] >= 2)
+    hold = train.loc[hold_idx].copy().reset_index(drop=True)
+    fit = train.drop(index=hold_idx).reset_index(drop=True)
+    hold["box_size"] = np.sqrt(hold["box_w"] * hold["box_h"])
+    hold["shots"] = hold["label"].map(counts)  # references per class, the same bins as validation
+    out_dir = resolve_path(cfg["output_dir"]) / "selection"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    hold[["path", "label", "class_name", "image_id", "ann_id", "src_file"]].to_csv(
+        out_dir / "train_holdout.csv", index=False, encoding="utf-8")
+    return {**data, "train": fit}, hold
 
 
 def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
@@ -243,8 +300,13 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
         head.to(device)
     fwd = nn.DataParallel(model) if device.type == "cuda" and torch.cuda.device_count() > 1 else model
 
+    if cfg["selection"] == "train_holdout":
+        # selection and report both come from reference images; validation scenes are never read
+        data, sel_q = train_holdout_split(data, cfg)
+        rep_q = None
     evaluator = Evaluator(data, cfg, device)
-    sel_q, rep_q = split_queries(evaluator.queries(), cfg)
+    if cfg["selection"] != "train_holdout":
+        sel_q, rep_q = split_queries(evaluator.queries(), cfg)
     primary = cfg["retrieval"][0]
     history, best = [], {"score": -1.0, "epoch": 0, "state": None, "head": None}
     init_from = load_init_checkpoint(model, head, cfg, seed) if cfg["init_checkpoint"] else None
@@ -293,7 +355,7 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
                 tag = "select" if sel_q is not None and cfg["selection"] == "holdout" else "valid"
                 print(f"[seed {seed}] epoch {epoch}: loss {row['loss']:.4f}  {tag} top1 ({primary}) {score:.4f}")
                 if sel_q is not None and score > best["score"]:
-                    best = {"score": score, "epoch": epoch, "state": cpu_state(model),
+                    best = {"score": score, "epoch": epoch, "state": model_state(model),
                             "head": cpu_state(head)}
                     stale = 0
                 else:
@@ -305,22 +367,23 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
                       f"(best epoch {best['epoch']}, {primary} {best['score']:.4f})")
                 break
 
-        final_state = {"state": cpu_state(model), "head": cpu_state(head), "epoch": epoch}
+        final_state = {"state": model_state(model), "head": cpu_state(head), "epoch": epoch}
         if sel_q is not None and best["state"] is not None:
-            model.load_state_dict(best["state"])
+            load_model_state(model, best["state"])
             head.load_state_dict(best["head"])
             chosen_epoch = best["epoch"]
         else:
             chosen_epoch = epoch
         if cfg["save_checkpoint"]:
             torch.save({"cfg": cfg, "class_names": data["class_names"], "epoch": chosen_epoch,
-                        "model": cpu_state(model), "head": cpu_state(head),
+                        "model": model_state(model), "head": cpu_state(head),
                         "final": final_state}, run_dir / "checkpoint.pt")
     else:
         chosen_epoch = 0
 
     # ---- final report ----
-    res = evaluator.run(fwd, {"report": rep_q}, cfg["retrieval"], seed)
+    report_set = rep_q if rep_q is not None else sel_q  # train_holdout: report the selection set
+    res = evaluator.run(fwd, {"report": report_set}, cfg["retrieval"], seed)
     out = {"seed": seed, "epoch": chosen_epoch, "selection": cfg["selection"], "init_from": init_from,
            "optimistic": cfg["selection"] == "valid_best", "methods": {}}
     for (_, method), (metrics, preds) in res.items():
@@ -329,7 +392,7 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
     with open(run_dir / "metrics.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
     m = out["methods"][primary]
-    print(f"[seed {seed}] report ({len(rep_q)} queries, {primary}): top1 {m['top1']:.4f}  "
+    print(f"[seed {seed}] report ({len(report_set)} queries, {primary}): top1 {m['top1']:.4f}  "
           f"top5 {m['top5']:.4f}  class-mean {m['class_mean_top1']:.4f}")
     return out
 
