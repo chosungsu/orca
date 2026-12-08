@@ -17,8 +17,8 @@ from tqdm.auto import tqdm
 
 from orca.config import resolve_path
 from orca.data.augment import build_transform
-from orca.data.datasets import ImageDataset, augmented_dataset
-from orca.losses import build_loss
+from orca.data.datasets import ImageDataset, PKSampler, augmented_dataset, concat_labels
+from orca.losses import PAIR_LOSSES, build_loss
 from orca.metrics import evaluate_scores, flatten
 from orca.models.backbones import build_backbone
 from orca.models.embedder import Embedder
@@ -70,9 +70,23 @@ def split_queries(queries: pd.DataFrame, cfg) -> tuple[pd.DataFrame | None, pd.D
 # ----------------------------------------------------------------------------- model
 def build_model(cfg, num_classes: int):
     backbone = build_backbone(cfg["backbone"], cfg["pretrained"], cfg["img_size"])
-    model = Embedder(backbone, cfg["embedding_dim"], cfg["freeze_backbone"])
+    model = Embedder(backbone, cfg["embedding_dim"], cfg["pooling"], cfg["adapter"],
+                     cfg["adapter_ratio"], cfg["trainable_blocks"])
     head = build_loss(cfg, model.dim, num_classes)
     return model, head
+
+
+def load_init_checkpoint(model, head, cfg, seed: int) -> str:
+    """LP-FT: start from a stage 2/3 checkpoint (same pooling/adapter/projection)."""
+    path = resolve_path(str(cfg["init_checkpoint"]).replace("{seed}", str(seed)))
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    model.load_state_dict(ckpt["model"])
+    if head is not None and ckpt.get("head"):
+        try:
+            head.load_state_dict(ckpt["head"])
+        except RuntimeError:
+            print(f"[init] head in {path.name} does not match loss {cfg['loss']!r}; head starts fresh")
+    return str(path)
 
 
 @torch.no_grad()
@@ -107,13 +121,13 @@ class Evaluator:
         rng_state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
         seed_everything(seed)
         db = augmented_dataset(self.data["train"], cfg["db_augs"], cfg["img_size"], mean, std,
-                               cfg["downscale_range"])
+                               cfg["downscale_range"], cfg["resize_mode"], cfg["db_scales"])
         db_emb, db_lab = extract(model, db, cfg, self.device, "embed DB")
         random.setstate(rng_state[0]); np.random.set_state(rng_state[1]); torch.set_rng_state(rng_state[2])
 
         index = EmbeddingIndex(db_emb, db_lab, self.num_classes, cfg["center_features"])
         tf_name = "query" if cfg["eval_protocol"] == "region" else "legacy_scene"
-        tf = build_transform(tf_name, cfg["img_size"], mean, std)
+        tf = build_transform(tf_name, cfg["img_size"], mean, std, resize_mode=cfg["resize_mode"])
         results = {}
         for set_name, q in query_sets.items():
             q_emb, _ = extract(model, ImageDataset(q["path"], q["label"], tf), cfg, self.device,
@@ -131,8 +145,12 @@ def _optimizer(model: Embedder, head, cfg):
     bb = [p for p in model.backbone.parameters() if p.requires_grad]
     if bb:
         groups.append({"params": bb, "lr": cfg["lr"]})
-    rest = list(model.proj.parameters()) + list(head.parameters())
-    groups.append({"params": rest, "lr": cfg["head_lr"]})
+    rest = model.head_parameters() + list(head.parameters())
+    if rest:
+        groups.append({"params": rest, "lr": cfg["head_lr"]})
+    if not groups:
+        raise ValueError("Nothing to train: backbone frozen and no adapter/projection/loss parameters "
+                         "(set embedding_dim, adapter: weight or trainable_blocks)")
     return torch.optim.AdamW(groups, weight_decay=cfg["weight_decay"])
 
 
@@ -159,16 +177,24 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
     sel_q, rep_q = split_queries(evaluator.queries(), cfg)
     primary = cfg["retrieval"][0]
     history, best = [], {"score": -1.0, "epoch": 0, "state": None, "head": None}
+    init_from = load_init_checkpoint(model, head, cfg, seed) if cfg["init_checkpoint"] else None
+    if init_from:
+        print(f"[seed {seed}] initialised from {init_from}")
 
     if head is not None and cfg["epochs"] > 0:
         mean, std = model.backbone.mean, model.backbone.std
         train_ds = augmented_dataset(data["train"], cfg["train_augs"], cfg["img_size"], mean, std,
-                                     cfg["downscale_range"])
-        g = torch.Generator()
-        g.manual_seed(seed)
-        loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True, drop_last=True,
-                            num_workers=cfg["num_workers"], pin_memory=device.type == "cuda",
-                            generator=g)
+                                     cfg["downscale_range"], cfg["resize_mode"])
+        common = dict(num_workers=cfg["num_workers"], pin_memory=device.type == "cuda")
+        if cfg["loss"] in PAIR_LOSSES:
+            sampler = PKSampler(concat_labels(train_ds), cfg["batch_size"], cfg["pk_k"], seed)
+            loader = DataLoader(train_ds, batch_sampler=sampler, **common)
+        else:
+            g = torch.Generator()
+            g.manual_seed(seed)
+            loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True,
+                                drop_last=True, generator=g, **common)
+        stale = 0
         opt, sched = _optimizer(model, head, cfg), None
         sched = _scheduler(opt, cfg)
         use_amp = cfg["amp"] and device.type == "cuda"
@@ -206,16 +232,23 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
                 if sel_q is not None and score > best["score"]:
                     best = {"score": score, "epoch": epoch, "state": cpu_state(model),
                             "head": cpu_state(head)}
+                    stale = 0
+                else:
+                    stale += 1
             history.append(row)
             pd.DataFrame(history).to_csv(run_dir / "history.csv", index=False)
+            if cfg["early_stop_patience"] and stale >= cfg["early_stop_patience"]:
+                print(f"[seed {seed}] early stop at epoch {epoch} "
+                      f"(best epoch {best['epoch']}, {primary} {best['score']:.4f})")
+                break
 
-        final_state = {"state": cpu_state(model), "head": cpu_state(head), "epoch": cfg["epochs"]}
+        final_state = {"state": cpu_state(model), "head": cpu_state(head), "epoch": epoch}
         if sel_q is not None and best["state"] is not None:
             model.load_state_dict(best["state"])
             head.load_state_dict(best["head"])
             chosen_epoch = best["epoch"]
         else:
-            chosen_epoch = cfg["epochs"]
+            chosen_epoch = epoch
         if cfg["save_checkpoint"]:
             torch.save({"cfg": cfg, "class_names": data["class_names"], "epoch": chosen_epoch,
                         "model": cpu_state(model), "head": cpu_state(head),
@@ -225,7 +258,7 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
 
     # ---- final report ----
     res = evaluator.run(fwd, {"report": rep_q}, cfg["retrieval"], seed)
-    out = {"seed": seed, "epoch": chosen_epoch, "selection": cfg["selection"],
+    out = {"seed": seed, "epoch": chosen_epoch, "selection": cfg["selection"], "init_from": init_from,
            "optimistic": cfg["selection"] == "valid_best", "methods": {}}
     for (_, method), (metrics, preds) in res.items():
         out["methods"][method] = metrics
@@ -259,9 +292,12 @@ def summarize(cfg: dict, per_seed: list[dict], run_root: Path) -> pd.DataFrame:
         s = summary[summary["method"] == method].set_index("metric")
         lines.append({
             "run_name": cfg["run_name"], "backbone": cfg["backbone"], "loss": cfg["loss"],
-            "embedding_dim": cfg["embedding_dim"], "freeze_backbone": cfg["freeze_backbone"],
+            "embedding_dim": cfg["embedding_dim"], "trainable_blocks": cfg["trainable_blocks"],
+            "pooling": cfg["pooling"], "adapter": cfg["adapter"], "resize_mode": cfg["resize_mode"],
             "epochs": cfg["epochs"], "train_augs": "+".join(cfg["train_augs"]),
-            "db_augs": "+".join(cfg["db_augs"]), "eval_protocol": cfg["eval_protocol"],
+            "db_augs": "+".join(cfg["db_augs"]),
+            "db_scales": "+".join("full" if s is None else str(s) for s in cfg["db_scales"]),
+            "eval_protocol": cfg["eval_protocol"],
             "selection": cfg["selection"], "center_features": cfg["center_features"],
             "method": method,
             "n_seeds": int(s.loc["top1", "n_seeds"]),

@@ -1,0 +1,16 @@
+# Step 3. DAFA attention as a Weight Adapter on the patch tokens (backbone frozen), trained only on
+# the templates and their augmentations. Compare losses with --set loss=triplet / loss=infonce.
+# Use the pooling that won step 1 (patch_mean lets the adapter suppress background patches).
+run_name: s3_adapter_subcenter
+backbone: dinov2_vitb14
+trainable_blocks: 0
+pooling: patch_mean
+adapter: weight
+embedding_dim: 256
+loss: subcenter_arcface
+epochs: 30
+head_lr: 1.0e-3
+scheduler: cosine
+eval_every: 5
+retrieval: [nn1, prototype, knn5]
+selection: holdout

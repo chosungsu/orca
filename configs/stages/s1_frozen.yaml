@@ -1,0 +1,10 @@
+# Step 1. Training-free baseline: frozen DINOv2, k=1 retrieval. Every later step is compared to this.
+# Pooling: run with pooling cls and pooling patch_mean (box-region patch average; with bbox-only
+# annotations this is FFA without masks). All stages share selection: holdout, so every stage
+# reports on the same half of the validation scenes.
+run_name: s1_frozen_cls
+backbone: dinov2_vitb14
+loss: none
+pooling: cls
+retrieval: [nn1, prototype, knn5]
+selection: holdout

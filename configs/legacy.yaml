@@ -4,6 +4,7 @@
 # Differences: brightness/contrast now runs before Normalize; labels come from the JSON.
 run_name: legacy
 backbone: dinov2_vitb14
+trainable_blocks: -1
 embedding_dim: null
 loss: arcface
 margin: 0.349

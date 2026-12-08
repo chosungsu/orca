@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
-from torch.utils.data import ConcatDataset, Dataset
+from torch.utils.data import ConcatDataset, Dataset, Sampler
 
 from orca.data.augment import build_transform
 from orca.data.coco import load_image
@@ -22,9 +22,44 @@ class ImageDataset(Dataset):
         return img, self.labels[i]
 
 
-def augmented_dataset(df, aug_names, img_size, mean, std, downscale_range):
-    """One copy of the train crops per augmentation name, concatenated."""
+def augmented_dataset(df, aug_names, img_size, mean, std, downscale_range,
+                      resize_mode="squash", scales=(None,)):
+    """One copy of the train crops per (augmentation, scale) pair, concatenated."""
     parts = [ImageDataset(df["path"], df["label"],
-                          build_transform(n, img_size, mean, std, downscale_range))
-             for n in aug_names]
+                          build_transform(n, img_size, mean, std, downscale_range, resize_mode, s))
+             for s in scales for n in aug_names]
     return ConcatDataset(parts)
+
+
+def concat_labels(ds: ConcatDataset) -> np.ndarray:
+    return np.concatenate([d.labels for d in ds.datasets])
+
+
+class PKSampler(Sampler):
+    """Batches of P classes x K samples (with replacement when a class has fewer than K).
+
+    Needed by the pair losses (triplet, InfoNCE). Indices refer to the ConcatDataset, so the
+    K samples of a class mix different augmentations of its few images.
+    """
+
+    def __init__(self, labels: np.ndarray, batch_size: int, k: int, seed: int = 0):
+        if batch_size % k:
+            raise ValueError(f"batch_size ({batch_size}) must be a multiple of pk_k ({k})")
+        self.p, self.k = batch_size // k, k
+        self.by_class = {c: np.flatnonzero(labels == c) for c in np.unique(labels)}
+        if self.p > len(self.by_class):
+            raise ValueError(f"batch needs {self.p} classes but only {len(self.by_class)} exist")
+        self.n_batches = len(labels) // batch_size
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self):
+        return self.n_batches
+
+    def __iter__(self):
+        classes = np.array(list(self.by_class))
+        for _ in range(self.n_batches):
+            batch = []
+            for c in self.rng.choice(classes, self.p, replace=False):
+                idx = self.by_class[c]
+                batch.extend(self.rng.choice(idx, self.k, replace=len(idx) < self.k).tolist())
+            yield batch

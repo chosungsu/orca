@@ -1,4 +1,4 @@
 # E2: train only the projection + Sub-center ArcFace head; backbone frozen (over-fitting check).
 run_name: e2_proj_only
-freeze_backbone: true
+trainable_blocks: 0
 loss: subcenter_arcface

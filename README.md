@@ -284,6 +284,20 @@ python -m orca.evaluate --checkpoint outputs/baseline/seed42/checkpoint.pt --con
 | `nova/experiments/e2_training.sh` | E2 학습 방식 비교 (frozen / CL2N / ArcFace / 투영층만 / Sub-center) |
 | 모든 실행의 `summary.csv` | E3 크기 구간별(`by_size/`)·학습 장수 구간별(`by_shots/`) 정확도 |
 | `nova/experiments/e4_augs.sh` | E4 증강 하나씩 제거 + downscale 추가 |
+| `nova/experiments/e6_stages.sh` | 권장 학습 절차 1·2·3·5·6단계 + E6 (학습 범위, DAFA 어텐션, 손실, 다중 스케일 DB) |
+
+권장 학습 절차 (`configs/stages/`, 모든 단계 `selection: holdout`으로 같은 검증 장면 절반에 보고):
+
+| 단계 | 설정 | 내용 |
+|---|---|---|
+| 1 | `s1_frozen.yaml` | DINOv2 고정, 학습 없음, k=1 검색. `pooling: cls` 또는 `patch_mean`(박스 영역 패치 평균) |
+| 2 | `s2_head_only.yaml` | 백본 고정, 256-D 투영 + Sub-center ArcFace만 학습 |
+| 3 | `s3_adapter.yaml` | 패치 토큰에 Weight Adapter(σ(W·F)⊙F) 추가. `loss: subcenter_arcface / triplet / infonce` |
+| 5 | `s5_multiscale_db.yaml` | 참조를 128·64·32px로 줄였다 키운 임베딩을 DB에 함께 넣음 (SAFA 대체) |
+| 6 | `s6_lpft.yaml` | 3단계 체크포인트에서 시작해 마지막 2블록만 작은 학습률로 학습, 조기 종료 |
+
+주요 설정 키: `trainable_blocks` (0 고정 / N 마지막 N블록 / -1 전체), `pooling`, `adapter`, `loss`,
+`db_scales`, `resize_mode` (squash / pad), `init_checkpoint` (`{seed}` 치환), `early_stop_patience`.
 
 평가 방식:
 

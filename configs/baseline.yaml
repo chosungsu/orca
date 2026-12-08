@@ -1,6 +1,8 @@
-# Plan baseline: DINOv2 ViT-B/14 + 256-D projection + Sub-center ArcFace, region-level evaluation.
+# Current researcher pipeline: DINOv2 ViT-B/14 fully fine-tuned + 256-D projection + Sub-center
+# ArcFace, region-level evaluation. The recommended staged procedure lives in configs/stages/.
 run_name: baseline
 backbone: dinov2_vitb14
+trainable_blocks: -1
 embedding_dim: 256
 loss: subcenter_arcface
 subcenters: 3
@@ -8,6 +10,6 @@ margin: 0.35
 epochs: 50
 lr: 5.0e-6
 head_lr: 1.0e-3
-retrieval: [knn5, nn1, prototype]
+retrieval: [nn1, knn5, prototype]
 eval_protocol: region
 selection: final

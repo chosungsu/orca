@@ -7,6 +7,10 @@ Every one except `original` also applies random flips, brightness/contrast and r
 
 Photometric/geometric ops now run before Normalize (the original applied brightness/contrast
 after normalisation).
+
+resize_mode: squash (stretch to a square, original behaviour) | pad (keep aspect ratio, pad with 0).
+scale (step 5, multi-scale DB replacing SAFA): after resizing, shrink the image so its long side
+is `scale` px and scale it back, simulating how small the product is in a cart scene.
 """
 from __future__ import annotations
 
@@ -78,22 +82,33 @@ def _tail(mean, std):
     return [A.Normalize(mean=mean, std=std, max_pixel_value=255.0), ToTensorV2()]
 
 
-def build_transform(name: str, img_size: int, mean, std, downscale_range=(24, 128)) -> A.Compose:
+def _resize(s: int, mode: str):
+    if mode == "squash":
+        return [A.Resize(s, s)]
+    if mode == "pad":
+        return [A.LongestMaxSize(max_size=s), A.PadIfNeeded(s, s, border_mode=cv2.BORDER_CONSTANT)]
+    raise ValueError(f"resize_mode must be squash|pad, got {mode!r}")
+
+
+def build_transform(name: str, img_size: int, mean, std, downscale_range=(24, 128),
+                    resize_mode: str = "squash", scale: int | None = None) -> A.Compose:
     s = img_size
     if name in ("original", "query"):
-        ops = [A.Resize(s, s)]
+        ops = _resize(s, resize_mode)
     elif name == "random_crop":
-        ops = [A.Resize(2 * s, 2 * s), A.RandomCrop(s, s), *_jitter()]
+        ops = [*_resize(2 * s, resize_mode), A.RandomCrop(s, s), *_jitter()]
     elif name.startswith("cutout_"):
-        ops = [A.Resize(s, s), Cutout(name[len("cutout_"):]), *_jitter()]
+        ops = [*_resize(s, resize_mode), Cutout(name[len("cutout_"):]), *_jitter()]
     elif name == "downscale":
-        ops = [A.Resize(s, s), DownUp(*downscale_range), A.HorizontalFlip(p=0.5),
+        ops = [*_resize(s, resize_mode), DownUp(*downscale_range), A.HorizontalFlip(p=0.5),
                A.RandomBrightnessContrast(brightness_limit=0.2, contrast_limit=0.2, p=0.5)]
     elif name == "legacy_scene":
         # Exactly what the original evaluation did with a whole scene image.
         ops = [A.PadIfNeeded(min_height=384, min_width=384), A.CenterCrop(s, s), A.Resize(s, s)]
     else:
         raise ValueError(f"Unknown augmentation {name!r}")
+    if scale:
+        ops.append(DownUp(int(scale), int(scale)))
     return A.Compose(ops + _tail(mean, std))
 
 

@@ -41,21 +41,29 @@ DEFAULTS = {
     "region_pad": 0.1,           # context added around each validation GT box (fraction of box w/h)
     "eval_protocol": "region",   # region: one query per GT box | legacy_scene: whole scene, first box label
     "img_size": 224,
+    "resize_mode": "squash",     # squash (stretch to square) | pad (keep aspect ratio)
     # ---- model ----
     "backbone": "dinov2_vitb14",
     "pretrained": True,
-    "freeze_backbone": False,
-    "embedding_dim": 256,        # null -> use the raw backbone feature
+    "trainable_blocks": 0,       # 0: backbone frozen (head only) | N: last N blocks (LP-FT) | -1: all
+    "pooling": "cls",            # cls | patch_mean | cls_patch
+    "adapter": "none",           # none | weight (DAFA attention, NIDS-Net Weight Adapter form)
+    "adapter_ratio": 0.6,
+    "embedding_dim": 256,        # null -> use the raw (pooled) feature
+    "init_checkpoint": None,  # LP-FT: start from this checkpoint; "{seed}" is replaced
     # ---- loss ----
-    "loss": "subcenter_arcface", # none | arcface | subcenter_arcface
+    "loss": "subcenter_arcface", # none | arcface | subcenter_arcface | triplet | infonce
     "subcenters": 3,
     "margin": 0.35,              # additive angular margin, radians (20 deg = 0.349)
     "scale": 64.0,
+    "triplet_margin": 0.2,       # cosine-distance margin
+    "temperature": 0.07,         # InfoNCE
+    "pk_k": 4,                   # samples per class in a batch for triplet / infonce
     # ---- optimisation ----
     "epochs": 50,
     "batch_size": 24,
     "lr": 5.0e-6,                # backbone
-    "head_lr": 1.0e-3,           # projection + margin head
+    "head_lr": 1.0e-3,           # adapter + projection + margin head
     "weight_decay": 0.01,
     "scheduler": "cosine_restart",  # cosine_restart | cosine | none
     "restart_period": 10,
@@ -65,14 +73,16 @@ DEFAULTS = {
     "train_augs": list(DB_AUGS_ALL),
     "db_augs": list(DB_AUGS_ALL),
     "downscale_range": [24, 128],  # target long side (px) for the 'downscale' augmentation
+    "db_scales": [None],         # multi-scale DB (step 5): e.g. [null, 128, 64, 32]; null = as is
     # ---- retrieval / evaluation ----
-    "retrieval": ["knn5", "nn1", "prototype"],  # first one is the primary method
+    "retrieval": ["nn1", "knn5", "prototype"],  # first one is the primary method (selection, logs)
     "search_k": 1024,
     "center_features": False,    # SimpleShot CL2N before retrieval (E2)
     "eval_every": 10,
     "selection": "final",        # final | holdout | valid_best (valid_best reports on the selection set)
     "holdout_fraction": 0.5,
     "holdout_seed": 0,
+    "early_stop_patience": 0,    # stop after this many evaluations without improvement (0: off)
     "size_bins": [0, 96, 160, 256],  # sqrt(box area) in original-image px
     "shot_bins": [0, 1, 3, 6],       # train boxes per class: 0, 1-2, 3-5, 6+
     "save_checkpoint": True,
@@ -110,8 +120,13 @@ def _update(cfg: dict, data: dict, source: str) -> None:
 
 
 def validate(cfg: dict) -> None:
-    if cfg["loss"] not in ("none", "arcface", "subcenter_arcface"):
-        raise ValueError(f"loss must be none|arcface|subcenter_arcface, got {cfg['loss']!r}")
+    if cfg["loss"] not in ("none", "arcface", "subcenter_arcface", "triplet", "infonce"):
+        raise ValueError("loss must be none|arcface|subcenter_arcface|triplet|infonce, "
+                         f"got {cfg['loss']!r}")
+    if cfg["early_stop_patience"] and cfg["selection"] == "final":
+        raise ValueError("early_stop_patience needs selection: holdout (or valid_best)")
+    if not isinstance(cfg["db_scales"], list) or not cfg["db_scales"]:
+        cfg["db_scales"] = [cfg["db_scales"]]
     if cfg["eval_protocol"] not in ("region", "legacy_scene"):
         raise ValueError("eval_protocol must be region|legacy_scene")
     if cfg["selection"] not in ("final", "holdout", "valid_best"):
@@ -121,6 +136,7 @@ def validate(cfg: dict) -> None:
     if cfg["loss"] == "none":
         # Without training a projection would be random: use the raw feature.
         cfg["embedding_dim"] = None
+        cfg["adapter"] = "none"
         cfg["epochs"] = 0
 
 

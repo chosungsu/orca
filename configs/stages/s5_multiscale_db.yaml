@@ -1,0 +1,16 @@
+# Step 5. SAFA replaced by a multi-scale DB: every reference also enters the DB shrunk to a long side
+# of 128 / 64 / 32 px and scaled back (cart-scene product sizes). Same model as step 3.
+run_name: s5_multiscale_db
+backbone: dinov2_vitb14
+trainable_blocks: 0
+pooling: patch_mean
+adapter: weight
+embedding_dim: 256
+loss: subcenter_arcface
+epochs: 30
+head_lr: 1.0e-3
+scheduler: cosine
+eval_every: 5
+db_scales: [null, 128, 64, 32]
+retrieval: [nn1, prototype, knn5]
+selection: holdout

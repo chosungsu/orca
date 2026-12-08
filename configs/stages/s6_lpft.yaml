@@ -1,0 +1,19 @@
+# Step 6 (optional). LP-FT: start from the step 3 model of the same seed, then unfreeze only the last
+# DINOv2 blocks with a small learning rate. Training stops when the selection half stops improving.
+run_name: s6_lpft
+backbone: dinov2_vitb14
+init_checkpoint: outputs/s3_adapter_subcenter/seed{seed}/checkpoint.pt
+trainable_blocks: 2
+pooling: patch_mean
+adapter: weight
+embedding_dim: 256
+loss: subcenter_arcface
+epochs: 20
+lr: 1.0e-5
+head_lr: 1.0e-4
+scheduler: cosine
+eval_every: 2
+early_stop_patience: 3
+db_scales: [null, 128, 64, 32]
+retrieval: [nn1, prototype, knn5]
+selection: holdout

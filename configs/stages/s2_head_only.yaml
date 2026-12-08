@@ -1,0 +1,13 @@
+# Step 2. Linear probe: backbone frozen, train the 256-D projection with Sub-center ArcFace.
+run_name: s2_head_only
+backbone: dinov2_vitb14
+trainable_blocks: 0
+pooling: cls
+embedding_dim: 256
+loss: subcenter_arcface
+epochs: 30
+head_lr: 1.0e-3
+scheduler: cosine
+eval_every: 5
+retrieval: [nn1, prototype, knn5]
+selection: holdout

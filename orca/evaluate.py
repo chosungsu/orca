@@ -18,7 +18,8 @@ from orca.config import DEFAULTS, add_config_args, load_config, resolve_path
 from orca.data.coco import prepare_cache
 from orca.engine import Evaluator, build_model, get_device, split_queries
 
-MODEL_KEYS = ("backbone", "embedding_dim", "loss", "subcenters", "img_size", "freeze_backbone")
+MODEL_KEYS = ("backbone", "embedding_dim", "loss", "subcenters", "img_size", "trainable_blocks",
+              "pooling", "adapter", "adapter_ratio")
 
 
 def main(argv=None):
@@ -28,7 +29,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     ckpt = torch.load(resolve_path(args.checkpoint), map_location="cpu", weights_only=False)
-    base = {k: v for k, v in ckpt["cfg"].items() if k in DEFAULTS}
+    old = ckpt["cfg"]
+    base = dict(DEFAULTS)
+    base.update({k: v for k, v in old.items() if k in DEFAULTS})
+    if "freeze_backbone" in old and "trainable_blocks" not in old:  # checkpoints before LP-FT support
+        base["trainable_blocks"] = 0 if old["freeze_backbone"] else -1
+    for k in ("pooling", "adapter", "init_checkpoint"):
+        if k not in old:
+            base[k] = {"pooling": "cls", "adapter": "none", "init_checkpoint": None}[k]
     override = load_config(args.config, args.set, train_dir=args.train_dir, valid_dir=args.valid_dir,
                            output_dir=args.output_dir, run_name=args.run_name)
     explicit = set()
