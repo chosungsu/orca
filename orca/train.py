@@ -9,7 +9,7 @@ import argparse
 
 from orca.config import add_config_args, config_from_args, resolve_path
 from orca.data.coco import prepare_cache
-from orca.engine import run_seed, save_config, summarize
+from orca.engine import run_seed_folds, save_config, summarize
 
 
 def main(argv=None):
@@ -23,7 +23,7 @@ def main(argv=None):
     save_config(cfg, run_root / "config.yaml")
     data = prepare_cache(cfg)
 
-    results = [run_seed(cfg, data, seed, run_root / f"seed{seed}") for seed in cfg["seeds"]]
+    results = [run_seed_folds(cfg, data, seed, run_root / f"seed{seed}") for seed in cfg["seeds"]]
     summary = summarize(cfg, results, run_root)
     primary = cfg["retrieval"][0]
     top = summary[(summary["method"] == primary) & summary["metric"].isin(["top1", "top5", "class_mean_top1"])]

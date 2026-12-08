@@ -66,19 +66,36 @@ class Embedder(nn.Module):
             params += list(self.adapter.parameters())
         return params
 
-    def forward(self, x):
+    @property
+    def needs_patches(self) -> bool:
+        """True when the embedding needs every patch token (adapter applied before pooling)."""
+        return self.adapter is not None and self.pooling != "cls"
+
+    def backbone_features(self, x) -> dict:
         # a frozen backbone needs no autograd graph (saves memory in head-only training)
         with torch.set_grad_enabled(torch.is_grad_enabled() and self.trainable_blocks != 0):
-            f = self.backbone.features(x)
-        cls, patches = f["cls"], f["patches"]
+            return self.backbone.features(x)
+
+    def embed_features(self, f: dict):
+        """Backbone features -> embedding. f has "cls" and either "patches" (B, N, D) or the
+        precomputed "patch_mean" (B, D); the latter is only valid when needs_patches is False."""
+        cls = f["cls"]
         if self.adapter is not None:
             cls = self.adapter(cls)
-            if self.pooling != "cls":
-                patches = self.adapter(patches)
         if self.pooling == "cls":
             feat = cls
-        elif self.pooling == "patch_mean":
-            feat = patches.mean(dim=1)
         else:
-            feat = torch.cat([cls, patches.mean(dim=1)], dim=1)
+            if "patches" in f:
+                patches = f["patches"].float()
+                if self.adapter is not None:
+                    patches = self.adapter(patches)
+                pm = patches.mean(dim=1)
+            else:
+                if self.needs_patches:
+                    raise ValueError("adapter on patch tokens needs the full patch tokens")
+                pm = f["patch_mean"]
+            feat = pm if self.pooling == "patch_mean" else torch.cat([cls, pm], dim=1)
         return self.proj(feat)
+
+    def forward(self, x):
+        return self.embed_features(self.backbone_features(x))

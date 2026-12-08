@@ -23,11 +23,14 @@ class ImageDataset(Dataset):
 
 
 def augmented_dataset(df, aug_names, img_size, mean, std, downscale_range,
-                      resize_mode="squash", scales=(None,)):
-    """One copy of the train crops per (augmentation, scale) pair, concatenated."""
+                      resize_mode="squash", scales=(None,), seed=None):
+    """One copy of the train crops per (augmentation, scale) pair, concatenated.
+    seed: part i draws its random augmentations from seed + i (None: not reproducible)."""
+    pairs = [(s, n) for s in scales for n in aug_names]
     parts = [ImageDataset(df["path"], df["label"],
-                          build_transform(n, img_size, mean, std, downscale_range, resize_mode, s))
-             for s in scales for n in aug_names]
+                          build_transform(n, img_size, mean, std, downscale_range, resize_mode, s,
+                                          None if seed is None else seed + i))
+             for i, (s, n) in enumerate(pairs)]
     return ConcatDataset(parts)
 
 

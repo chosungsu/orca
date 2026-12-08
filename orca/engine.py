@@ -18,8 +18,9 @@ from tqdm.auto import tqdm
 from orca.config import resolve_path
 from orca.data.augment import build_transform
 from orca.data.datasets import ImageDataset, PKSampler, augmented_dataset, concat_labels
+from orca.features import cached_features, concat_features, embed_cached
 from orca.losses import PAIR_LOSSES, build_loss
-from orca.metrics import evaluate_scores, flatten
+from orca.metrics import evaluate_scores, flatten, metrics_from_predictions
 from orca.models.backbones import build_backbone
 from orca.models.embedder import Embedder
 from orca.retrieval import EmbeddingIndex
@@ -61,7 +62,7 @@ def split_queries(queries: pd.DataFrame, cfg) -> tuple[pd.DataFrame | None, pd.D
         sel_ids = set(ids[:n_sel].tolist())
         sel = queries[queries["image_id"].isin(sel_ids)].reset_index(drop=True)
         rep = queries[~queries["image_id"].isin(sel_ids)].reset_index(drop=True)
-        return sel, rep
+        return (rep, sel) if cfg.get("holdout_fold", 0) == 1 else (sel, rep)
     if cfg["selection"] == "valid_best":
         return queries, queries
     return None, queries
@@ -110,6 +111,18 @@ class Evaluator:
     def __init__(self, data: dict, cfg: dict, device):
         self.data, self.cfg, self.device = data, cfg, device
         self.num_classes = len(data["class_names"])
+        self._feats = {}  # feature_cache: stored backbone features, kept in memory between evaluations
+
+    def _embed(self, model, dataset, name: str, rng_seed):
+        cfg = self.cfg
+        if not cfg["feature_cache"]:
+            return extract(model, dataset, cfg, self.device, f"embed {name}")
+        m = unwrap(model)
+        key = (name, rng_seed)
+        if key not in self._feats:
+            self._feats[key] = cached_features(m, dataset, cfg, self.device, rng_seed,
+                                               f"features {name}")
+        return embed_cached(m, self._feats[key], cfg, self.device)
 
     def queries(self) -> pd.DataFrame:
         return self.data["regions" if self.cfg["eval_protocol"] == "region" else "scenes"]
@@ -119,10 +132,14 @@ class Evaluator:
         mean, std = m.backbone.mean, m.backbone.std
         # the DB uses random augmentations: fix the RNG so every evaluation sees the same DB
         rng_state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
-        seed_everything(seed)
         db = augmented_dataset(self.data["train"], cfg["db_augs"], cfg["img_size"], mean, std,
-                               cfg["downscale_range"], cfg["resize_mode"], cfg["db_scales"])
-        db_emb, db_lab = extract(model, db, cfg, self.device, "embed DB")
+                               cfg["downscale_range"], cfg["resize_mode"], cfg["db_scales"],
+                               seed=seed * 1000)
+        if cfg["feature_cache"]:
+            db_emb, db_lab = self._embed(model, db, "DB", seed)
+        else:
+            seed_everything(seed)
+            db_emb, db_lab = extract(model, db, cfg, self.device, "embed DB")
         random.setstate(rng_state[0]); np.random.set_state(rng_state[1]); torch.set_rng_state(rng_state[2])
 
         index = EmbeddingIndex(db_emb, db_lab, self.num_classes, cfg["center_features"])
@@ -130,8 +147,7 @@ class Evaluator:
         tf = build_transform(tf_name, cfg["img_size"], mean, std, resize_mode=cfg["resize_mode"])
         results = {}
         for set_name, q in query_sets.items():
-            q_emb, _ = extract(model, ImageDataset(q["path"], q["label"], tf), cfg, self.device,
-                               f"embed {set_name}")
+            q_emb, _ = self._embed(model, ImageDataset(q["path"], q["label"], tf), set_name, None)
             for method in methods:
                 scores = index.scores(q_emb, method, cfg["search_k"])
                 results[(set_name, method)] = evaluate_scores(
@@ -162,6 +178,60 @@ def _scheduler(opt, cfg):
     return None
 
 
+def _image_train_batches(data, cfg, device, seed, mean, std):
+    """Normal path: images through the full model every epoch."""
+    train_ds = augmented_dataset(data["train"], cfg["train_augs"], cfg["img_size"], mean, std,
+                                 cfg["downscale_range"], cfg["resize_mode"], seed=seed * 1000 + 500)
+    common = dict(num_workers=cfg["num_workers"], pin_memory=device.type == "cuda")
+    if cfg["loss"] in PAIR_LOSSES:
+        sampler = PKSampler(concat_labels(train_ds), cfg["batch_size"], cfg["pk_k"], seed)
+        loader = DataLoader(train_ds, batch_sampler=sampler, **common)
+    else:
+        g = torch.Generator()
+        g.manual_seed(seed)
+        loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True,
+                            drop_last=True, generator=g, **common)
+
+    def batches(epoch):
+        for imgs, labels in loader:
+            yield imgs.to(device, torch.float), labels
+    return batches
+
+
+def _cached_train_batches(model, data, cfg, device, seed):
+    """feature_cache path: stored backbone features of feature_cache_views draws per augmentation."""
+    mean, std = model.backbone.mean, model.backbone.std
+    views = []
+    for v in range(int(cfg["feature_cache_views"])):
+        parts = []
+        for j, name in enumerate(cfg["train_augs"]):
+            # "original" is deterministic: one draw serves every view
+            vs = None if name == "original" else 1000 + v
+            ds = augmented_dataset(data["train"], [name], cfg["img_size"], mean, std,
+                                   cfg["downscale_range"], cfg["resize_mode"],
+                                   seed=None if vs is None else vs * 1000 + j)
+            parts.append(cached_features(model, ds, cfg, device, vs, f"features {name} view {v}"))
+        views.append(concat_features(parts))
+    labels_np = views[0]["label"].numpy()
+    pair = cfg["loss"] in PAIR_LOSSES
+    sampler = PKSampler(labels_np, cfg["batch_size"], cfg["pk_k"], seed) if pair else None
+    g = torch.Generator()
+    g.manual_seed(seed)
+    bs = cfg["batch_size"]
+
+    def batches(epoch):
+        f = views[(epoch - 1) % len(views)]
+        if pair:
+            index_batches = list(sampler)
+        else:
+            perm = torch.randperm(len(labels_np), generator=g)
+            index_batches = [perm[i:i + bs] for i in range(0, len(perm) - bs + 1, bs)]
+        for idx in index_batches:
+            idx = torch.as_tensor(idx)
+            yield ({k: v[idx].to(device) for k, v in f.items() if k != "label"}, f["label"][idx])
+    return batches
+
+
 def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
     run_dir.mkdir(parents=True, exist_ok=True)
     seed_everything(seed)
@@ -183,17 +253,10 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
 
     if head is not None and cfg["epochs"] > 0:
         mean, std = model.backbone.mean, model.backbone.std
-        train_ds = augmented_dataset(data["train"], cfg["train_augs"], cfg["img_size"], mean, std,
-                                     cfg["downscale_range"], cfg["resize_mode"])
-        common = dict(num_workers=cfg["num_workers"], pin_memory=device.type == "cuda")
-        if cfg["loss"] in PAIR_LOSSES:
-            sampler = PKSampler(concat_labels(train_ds), cfg["batch_size"], cfg["pk_k"], seed)
-            loader = DataLoader(train_ds, batch_sampler=sampler, **common)
+        if cfg["feature_cache"]:
+            batches = _cached_train_batches(model, data, cfg, device, seed)
         else:
-            g = torch.Generator()
-            g.manual_seed(seed)
-            loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True,
-                                drop_last=True, generator=g, **common)
+            batches = _image_train_batches(data, cfg, device, seed, mean, std)
         stale = 0
         opt, sched = _optimizer(model, head, cfg), None
         sched = _scheduler(opt, cfg)
@@ -205,12 +268,12 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
             fwd.train()
             head.train()
             losses, t0 = [], time.time()
-            bar = tqdm(loader, desc=f"seed {seed} epoch {epoch}/{cfg['epochs']}", leave=False)
-            for imgs, labels in bar:
-                imgs, labels = imgs.to(device, torch.float), labels.to(device, torch.long)
+            bar = tqdm(batches(epoch), desc=f"seed {seed} epoch {epoch}/{cfg['epochs']}", leave=False)
+            for inputs, labels in bar:
+                labels = labels.to(device, torch.long)
                 opt.zero_grad(set_to_none=True)
                 with torch.autocast(device_type=device.type, enabled=use_amp):
-                    emb = fwd(imgs)
+                    emb = model.embed_features(inputs) if cfg["feature_cache"] else fwd(inputs)
                 with torch.autocast(device_type=device.type, enabled=False):
                     loss = head(emb.float(), labels)
                 scaler.scale(loss).backward()
@@ -271,6 +334,32 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
     return out
 
 
+def run_seed_folds(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
+    """holdout_fold: both -> train twice (each scene half selects once, the other reports) and
+    merge the two report halves, so every query is reported exactly once, never by a model
+    selected on its own scene."""
+    if cfg["holdout_fold"] != "both":
+        return run_seed(cfg, data, seed, run_dir)
+    outs, preds = [], {m: [] for m in cfg["retrieval"]}
+    for fold in (0, 1):
+        fcfg = {**cfg, "holdout_fold": fold}
+        outs.append(run_seed(fcfg, data, seed, run_dir / f"fold{fold}"))
+        for m in cfg["retrieval"]:
+            preds[m].append(pd.read_csv(run_dir / f"fold{fold}" / f"predictions_{m}.csv", encoding="utf-8"))
+    out = {"seed": seed, "epoch": [o["epoch"] for o in outs], "selection": "holdout_2fold",
+           "init_from": outs[0]["init_from"], "optimistic": False, "methods": {}}
+    for m in cfg["retrieval"]:
+        df = pd.concat(preds[m], ignore_index=True)
+        df.to_csv(run_dir / f"predictions_{m}.csv", index=False, encoding="utf-8")
+        out["methods"][m] = metrics_from_predictions(df, cfg["size_bins"], cfg["shot_bins"])
+    with open(run_dir / "metrics.json", "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+    m = out["methods"][cfg["retrieval"][0]]
+    print(f"[seed {seed}] 2-fold report ({m['n_queries']} queries, {cfg['retrieval'][0]}): "
+          f"top1 {m['top1']:.4f}  top5 {m['top5']:.4f}  class-mean {m['class_mean_top1']:.4f}")
+    return out
+
+
 def summarize(cfg: dict, per_seed: list[dict], run_root: Path) -> pd.DataFrame:
     rows = []
     for method in cfg["retrieval"]:
@@ -298,7 +387,9 @@ def summarize(cfg: dict, per_seed: list[dict], run_root: Path) -> pd.DataFrame:
             "db_augs": "+".join(cfg["db_augs"]),
             "db_scales": "+".join("full" if s is None else str(s) for s in cfg["db_scales"]),
             "eval_protocol": cfg["eval_protocol"],
-            "selection": cfg["selection"], "center_features": cfg["center_features"],
+            "selection": cfg["selection"] + ("_2fold" if cfg["selection"] == "holdout"
+                                             and cfg["holdout_fold"] == "both" else ""),
+            "region_pad": cfg["region_pad"], "center_features": cfg["center_features"],
             "method": method,
             "n_seeds": int(s.loc["top1", "n_seeds"]),
             **{f"{k}_mean": s.loc[k, "mean"] for k in ("top1", "top5", "class_mean_top1")},

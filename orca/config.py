@@ -69,6 +69,8 @@ DEFAULTS = {
     "restart_period": 10,
     "amp": True,
     "num_workers": 0,
+    "feature_cache": False,      # frozen backbone only: run it once, store features (orca/features.py)
+    "feature_cache_views": 4,    # random draws stored per train augmentation; epoch e uses view (e-1) % n
     # ---- augmentation ----
     "train_augs": list(DB_AUGS_ALL),
     "db_augs": list(DB_AUGS_ALL),
@@ -82,6 +84,7 @@ DEFAULTS = {
     "selection": "final",        # final | holdout | valid_best (valid_best reports on the selection set)
     "holdout_fraction": 0.5,
     "holdout_seed": 0,
+    "holdout_fold": 0,           # 0 | 1: which half selects (the other reports) | both: 2-fold, report all queries
     "early_stop_patience": 0,    # stop after this many evaluations without improvement (0: off)
     "size_bins": [0, 96, 160, 256],  # sqrt(box area) in original-image px
     "shot_bins": [0, 1, 3, 6],       # train boxes per class: 0, 1-2, 3-5, 6+
@@ -131,6 +134,17 @@ def validate(cfg: dict) -> None:
         raise ValueError("eval_protocol must be region|legacy_scene")
     if cfg["selection"] not in ("final", "holdout", "valid_best"):
         raise ValueError("selection must be final|holdout|valid_best")
+    if cfg["feature_cache"]:
+        if cfg["trainable_blocks"] != 0:
+            raise ValueError("feature_cache needs a frozen backbone (trainable_blocks: 0)")
+        if cfg["init_checkpoint"]:
+            raise ValueError("feature_cache cannot be combined with init_checkpoint")
+        if int(cfg["feature_cache_views"]) < 1:
+            raise ValueError("feature_cache_views must be >= 1")
+    if cfg["holdout_fold"] not in (0, 1, "both"):
+        raise ValueError("holdout_fold must be 0, 1 or both")
+    if cfg["holdout_fold"] == "both" and cfg["selection"] != "holdout":
+        raise ValueError("holdout_fold: both needs selection: holdout")
     if isinstance(cfg["seeds"], int):
         cfg["seeds"] = [cfg["seeds"]]
     if cfg["loss"] == "none":

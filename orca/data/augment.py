@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import albumentations as A
 import cv2
-import numpy as np
 from albumentations.core.transforms_interface import ImageOnlyTransform
 from albumentations.pytorch.transforms import ToTensorV2
 
@@ -40,7 +39,7 @@ class Cutout(ImageOnlyTransform):
         elif self.mode == "bottom":
             img[h // 2:] = 0
         elif self.mode == "center":
-            r = np.random.uniform(0.1, 0.25)
+            r = self.py_random.uniform(0.1, 0.25)
             dx, dy = int(w * r), int(h * r)
             img[h // 2 - dy: h // 2 + dy, w // 2 - dx: w // 2 + dx] = 0
         else:
@@ -60,7 +59,7 @@ class DownUp(ImageOnlyTransform):
 
     def apply(self, img, **params):
         h, w = img.shape[:2]
-        target = np.random.randint(self.lo, self.hi + 1)
+        target = self.py_random.randint(self.lo, self.hi)
         s = min(1.0, target / max(h, w))
         small = cv2.resize(img, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA)
         return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
@@ -91,7 +90,10 @@ def _resize(s: int, mode: str):
 
 
 def build_transform(name: str, img_size: int, mean, std, downscale_range=(24, 128),
-                    resize_mode: str = "squash", scale: int | None = None) -> A.Compose:
+                    resize_mode: str = "squash", scale: int | None = None,
+                    seed: int | None = None) -> A.Compose:
+    """seed: albumentations 2.x ignores the global random/numpy/torch seeds, so a reproducible
+    sequence of random draws needs its own seed here (None: different on every run)."""
     s = img_size
     if name in ("original", "query"):
         ops = _resize(s, resize_mode)
@@ -109,7 +111,7 @@ def build_transform(name: str, img_size: int, mean, std, downscale_range=(24, 12
         raise ValueError(f"Unknown augmentation {name!r}")
     if scale:
         ops.append(DownUp(int(scale), int(scale)))
-    return A.Compose(ops + _tail(mean, std))
+    return A.Compose(ops + _tail(mean, std), seed=seed)
 
 
 AUG_NAMES = ["original", "random_crop", "cutout_left", "cutout_top", "cutout_right",

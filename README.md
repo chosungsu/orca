@@ -232,7 +232,9 @@ NOVA-plj
 │   ├── data/coco.py           # COCO 로드, 이미지 찾기, crop 캐시 (원본 이미지 수정 없음)
 │   ├── data/augment.py        # 이름 붙은 증강 7종 + downscale
 │   ├── models/backbones.py    # DINOv2(torch.hub) / timm 백본 (E1)
-│   ├── models/embedder.py     # 백본 + 256-D 투영
+│   ├── models/embedder.py     # 백본 + (어댑터) + 풀링 + 256-D 투영
+│   ├── features.py            # 고정 백본 특징 캐시 (feature_cache)
+│   ├── compare.py             # 실행 간 비교: 장면 단위 부트스트랩 신뢰구간, paired 검정
 │   ├── losses.py              # ArcFace / Sub-center ArcFace (E2)
 │   ├── retrieval.py           # FAISS: kNN 다수결, 1-NN, 프로토타입, SimpleShot CL2N
 │   ├── metrics.py             # Top-1/5, 클래스 평균, 크기·학습 장수 구간별 (E3)
@@ -299,11 +301,29 @@ python -m orca.evaluate --checkpoint outputs/baseline/seed42/checkpoint.pt --con
 주요 설정 키: `trainable_blocks` (0 고정 / N 마지막 N블록 / -1 전체), `pooling`, `adapter`, `loss`,
 `db_scales`, `resize_mode` (squash / pad), `init_checkpoint` (`{seed}` 치환), `early_stop_patience`.
 
+고정 백본 특징 캐시 (`--set feature_cache=true`, 1·2·3·5단계처럼 `trainable_blocks: 0`일 때만):
+백본은 고정이면 같은 입력에 늘 같은 출력을 내므로, 학습 증강·DB·질의의 백본 특징을 한 번만 계산해
+`cache/features/`에 저장하고 이후에는 어댑터·투영층·손실 헤드만 돌립니다. 모델 구조와 계산 결과는 같고,
+반복되는 백본 forward만 생략됩니다 (CPU에서도 head-only 학습이 가능). 다른 점은 무작위 증강을 매 epoch 새로 뽑지 않고
+증강마다 `feature_cache_views`(기본 4)개를 미리 뽑아 돌려 쓴다는 것입니다. 어댑터를 패치 토큰에 적용하면
+패치 토큰 전체를 fp16으로 저장하므로 디스크·메모리를 더 씁니다 (ViT-S, 증강 7종×4 기준 수 GB).
+
 평가 방식:
 
 - `eval_protocol: region` (기본): 검증 장면의 정답 박스마다 영역을 잘라 질의 1개로 씁니다 (180개).
 - `eval_protocol: legacy_scene`: 기존 코드 방식. 장면 전체를 질의로, 첫 박스의 클래스를 정답으로 씁니다.
 - `selection: final | holdout | valid_best`: 마지막 epoch 사용 / 검증 장면 절반으로 epoch 선택 후 나머지 절반에 보고 / 같은 장면으로 선택·보고 (낙관적).
+- `holdout_fold: 0 | 1 | both`: holdout에서 어느 절반으로 고를지. `both`는 두 번 학습해 (A로 고르고 B에 보고, B로 고르고 A에 보고)
+  보고 절반을 합치므로, 모든 질의(180개)가 자기 장면으로 고르지 않은 모델로 한 번씩 보고됩니다.
+- 학습이 없는 1단계는 고를 것이 없으므로 `selection: final`로 180개 전체를 보고합니다.
+
+실행 간 비교 (질의마다 시드 평균 정답률, 같은 장면의 질의는 서로 상관되므로 장면 단위로 리샘플):
+
+```sh
+python -m orca.compare outputs/runA outputs/runB outputs/runC --method nn1 --baseline runA
+```
+
+정확도와 95% 신뢰구간, 기준 실행과의 paired 차이와 신뢰구간·p값, 시드 1개끼리는 McNemar 검정을 출력합니다.
 
 결과는 `outputs/<run_name>/seed*/`(metrics.json, predictions_*.csv, history.csv, checkpoint.pt)와
 `outputs/<run_name>/summary.csv`(시드 평균 ± 표준편차), 전체 비교표 `outputs/results.csv`에 저장됩니다.

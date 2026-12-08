@@ -35,23 +35,30 @@ def evaluate_scores(scores: np.ndarray, queries: pd.DataFrame, size_bins, shot_b
     pred = order[:, 0]
     top1 = pred == labels
     top5 = (order[:, :5] == labels[:, None]).any(axis=1)
-    per_class = pd.Series(top1).groupby(labels).mean()
-
-    metrics = {
-        "n_queries": int(len(labels)),
-        "top1": float(top1.mean()),
-        "top5": float(top5.mean()),
-        "class_mean_top1": float(per_class.mean()),
-        "by_size": _binned(queries["box_size"].to_numpy(), top1, size_bins),
-        "by_shots": _binned(queries["shots"].to_numpy(), top1, shot_bins),
-    }
     preds = queries.copy()
     preds["pred"] = pred
     preds["pred_top5"] = [" ".join(map(str, r)) for r in order[:, :5]]
     preds["correct"] = top1
+    preds["correct_top5"] = top5
     if class_names is not None:
         preds["pred_name"] = [class_names[p] for p in pred]
-    return metrics, preds
+    return metrics_from_predictions(preds, size_bins, shot_bins), preds
+
+
+def metrics_from_predictions(preds: pd.DataFrame, size_bins, shot_bins) -> dict:
+    """Metrics of a predictions frame (also used to merge the two holdout folds)."""
+    labels = preds["label"].to_numpy()
+    top1 = preds["correct"].to_numpy().astype(bool)
+    top5 = preds["correct_top5"].to_numpy().astype(bool)
+    per_class = pd.Series(top1).groupby(labels).mean()
+    return {
+        "n_queries": int(len(labels)),
+        "top1": float(top1.mean()),
+        "top5": float(top5.mean()),
+        "class_mean_top1": float(per_class.mean()),
+        "by_size": _binned(preds["box_size"].to_numpy(), top1, size_bins),
+        "by_shots": _binned(preds["shots"].to_numpy(), top1, shot_bins),
+    }
 
 
 def flatten(metrics: dict, prefix: str = "") -> dict:
