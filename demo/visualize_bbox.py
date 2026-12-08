@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 PROJECT_ROOT = Path("/mnt/d/Downloads/VISION-plj/NOVA-plj")
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data" / "demo"
 SYNTHETIC_JSON = PROJECT_ROOT / "data" / "synthetic_cutmix" / "synthetic_struct.json"
-TRAIN_JSON = PROJECT_ROOT / "data" / "example1_annotation_coco.json"
+TRAIN_JSON = PROJECT_ROOT / "data" / "train_annotation_coco.json"
 FONT_PATH = "/home/chosungsu/.fonts/NanumGothic-Regular.ttf"
 
 COLORS = [

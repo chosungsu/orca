@@ -1,7 +1,7 @@
 # GPU server layout used by the original scripts (images under /data).
 train_dir: /data/train
 valid_dir: /data/valid
-train_json: /data/example1_annotation_coco_remapped.json
-valid_json: /data/validation1_10_coco_remapped_ver2.json
+train_json: /data/train_annotation_coco.json
+valid_json: /data/validation1_10_coco.json
 cache_dir: /data/orca_cache
 output_dir: outputs

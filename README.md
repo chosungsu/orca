@@ -248,8 +248,10 @@ NOVA-plj
 └── legacy/                    # 이전 train.py, 전처리 스크립트
 ```
 
-라벨은 COCO 카테고리 id에서 가져옵니다. 이미지 폴더가 재매핑 전 번호(`100) 참이슬 fresh.01.jpg`)를 써도
-JSON 파일명(`95) 참이슬 fresh.01.jpg`)과 번호를 뺀 이름으로 매칭합니다.
+어노테이션은 학습 `data/train_annotation_coco.json`, 검증 `data/validation1_10_coco.json`이며 COCO `bbox`만 사용합니다 (`segmentation`은 쓰지 않음).
+라벨은 COCO 카테고리 id에서 가져오고, 이미지 파일은 JSON 파일명 또는 앞 번호를 뺀 이름으로 찾습니다
+(`01) 불닭….01.jpg`와 `1) 불닭….01.jpg`처럼 번호 표기가 달라도 매칭). 파일이 없는 항목, 같은 이미지에 대한
+중복 항목은 건너뛰고, 그 목록을 캐시 폴더의 `train_report.json`에 남깁니다. 학습 박스가 없는 클래스는 경고합니다.
 
 ---
 

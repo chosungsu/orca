@@ -29,10 +29,10 @@ DEFAULTS = {
     "seeds": [42, 43, 44],
     "device": "auto",
     # ---- paths (relative to repo root unless absolute) ----
-    "train_dir": "data/train",
+    "train_dir": "data/train",      # one folder or a list of folders
     "valid_dir": "data/valid",
-    "train_json": "data/example1_annotation_coco_remapped.json",
-    "valid_json": "data/validation1_10_coco_remapped_ver2.json",
+    "train_json": "data/train_annotation_coco.json",  # bbox only; segmentation unused
+    "valid_json": "data/validation1_10_coco.json",
     "cache_dir": "cache",
     "output_dir": "outputs",
     # ---- data ----
@@ -74,7 +74,7 @@ DEFAULTS = {
     "holdout_fraction": 0.5,
     "holdout_seed": 0,
     "size_bins": [0, 96, 160, 256],  # sqrt(box area) in original-image px
-    "shot_bins": [1, 3, 6],          # train images per class: 1-2, 3-5, 6+
+    "shot_bins": [0, 1, 3, 6],       # train boxes per class: 0, 1-2, 3-5, 6+
     "save_checkpoint": True,
 }
 

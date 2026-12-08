@@ -1,7 +1,8 @@
-# Local copy of the images (file names keep the pre-remap numbering; labels come from the JSON).
+# Local copy of the images. Labels come from the JSON category ids; file names may use
+# other numbering. train_dir may also be a list of folders.
 train_dir: D:/Downloads/VISION-plj/cj-competition-be/dataset/prev/train
 valid_dir: D:/Downloads/VISION-plj/cj-competition-be/dataset/prev/valid
-train_json: data/example1_annotation_coco_remapped.json
-valid_json: data/validation1_10_coco_remapped_ver2.json
+train_json: data/train_annotation_coco.json
+valid_json: data/validation1_10_coco.json
 cache_dir: cache
 output_dir: outputs
