@@ -96,6 +96,8 @@ def main(argv=None):
     p.add_argument("--run-name", required=True)
     p.add_argument("--output-dir", default="outputs/endtoend")
     p.add_argument("--device", default="cpu")
+    p.add_argument("--all-scenes", action="store_true",
+                   help="final model (trained on all references, no holdout): report every validation scene")
     args = p.parse_args(argv)
 
     dets_all = pd.read_csv(resolve_path(args.detections))
@@ -112,7 +114,10 @@ def main(argv=None):
     rows, gt_rows, per_fold = [], [], []
     for ckpt_path in args.checkpoints:
         fold_dir = resolve_path(ckpt_path).parent
-        scenes = set(pd.read_csv(fold_dir / "predictions_nn1.csv", encoding="utf-8")["src_file"])
+        if args.all_scenes:
+            scenes = {info["file_name"] for info in images.values()}
+        else:
+            scenes = set(pd.read_csv(fold_dir / "predictions_nn1.csv", encoding="utf-8")["src_file"])
         cfg, data, model = load_identifier(ckpt_path, get_device({"device": args.device}))
         device = get_device({"device": args.device})
 
