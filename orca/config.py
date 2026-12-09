@@ -85,6 +85,8 @@ DEFAULTS = {
     "holdout_fraction": 0.5,
     "holdout_seed": 0,
     "holdout_fold": 0,           # 0 | 1: which half selects (the other reports) | both: 2-fold, report all queries
+    "group_folds": 5,            # grouped_kfold: number of product-level folds
+    "group_fold": 0,             # grouped_kfold: which fold of products is held out this run (0 .. group_folds-1)
     "early_stop_patience": 0,    # stop after this many evaluations without improvement (0: off)
     "size_bins": [0, 96, 160, 256],  # sqrt(box area) in original-image px
     "shot_bins": [0, 1, 3, 6],       # train boxes per class: 0, 1-2, 3-5, 6+
@@ -132,8 +134,10 @@ def validate(cfg: dict) -> None:
         cfg["db_scales"] = [cfg["db_scales"]]
     if cfg["eval_protocol"] not in ("region", "legacy_scene"):
         raise ValueError("eval_protocol must be region|legacy_scene")
-    if cfg["selection"] not in ("final", "holdout", "valid_best", "train_holdout"):
-        raise ValueError("selection must be final|holdout|valid_best|train_holdout")
+    if cfg["selection"] not in ("final", "holdout", "valid_best", "train_holdout", "grouped_kfold"):
+        raise ValueError("selection must be final|holdout|valid_best|train_holdout|grouped_kfold")
+    if cfg["selection"] == "grouped_kfold" and not 0 <= int(cfg["group_fold"]) < int(cfg["group_folds"]):
+        raise ValueError("group_fold must be in 0 .. group_folds-1")
     if cfg["feature_cache"]:
         if cfg["trainable_blocks"] != 0:
             raise ValueError("feature_cache needs a frozen backbone (trainable_blocks: 0)")

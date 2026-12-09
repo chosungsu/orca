@@ -152,7 +152,10 @@ class Evaluator:
         mean, std = m.backbone.mean, m.backbone.std
         # the DB uses random augmentations: fix the RNG so every evaluation sees the same DB
         rng_state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
-        db = augmented_dataset(self.data["train"], cfg["db_augs"], cfg["img_size"], mean, std,
+        db_src = self.data["train"]
+        if self.data.get("extra_db") is not None:  # grouped_kfold: held-out products onboarded by reference only
+            db_src = pd.concat([db_src, self.data["extra_db"]], ignore_index=True)
+        db = augmented_dataset(db_src, cfg["db_augs"], cfg["img_size"], mean, std,
                                cfg["downscale_range"], cfg["resize_mode"], cfg["db_scales"],
                                seed=seed * 1000)
         if cfg["feature_cache"]:
@@ -289,6 +292,39 @@ def train_holdout_split(data: dict, cfg: dict) -> tuple[dict, pd.DataFrame]:
     return {**data, "train": fit}, hold
 
 
+def grouped_kfold_split(data: dict, cfg: dict) -> tuple[dict, pd.DataFrame]:
+    """Product-level k-fold for selection. Products (classes with >= 2 references; 9 single-image
+    classes are never held out) are dealt at random into group_folds folds. In fold k the products
+    of that fold leave training: one random reference per product goes to the DB only (onboarded,
+    never trained on), and their remaining references are the selection queries. All other
+    references train and fill the DB as usual. Fixed by holdout_seed; written per fold."""
+    train = data["train"].reset_index(drop=True)
+    rng = np.random.default_rng(cfg["holdout_seed"])
+    counts = train["label"].value_counts()
+    multi = np.array(sorted(int(c) for c in counts.index[counts >= 2]))
+    n_folds, k = int(cfg["group_folds"]), int(cfg["group_fold"])
+    held = {int(c) for c in rng.permutation(multi)[k::n_folds]}
+    is_held = train["label"].isin(held)
+    refs, queries = [], []
+    for _, grp in train[is_held].groupby("label"):
+        idx = grp.index.to_numpy()
+        pick = int(rng.choice(idx))
+        refs.append(pick)
+        queries.extend(int(i) for i in idx if i != pick)
+    hold = train.loc[queries].copy().reset_index(drop=True)
+    hold["box_size"] = np.sqrt(hold["box_w"] * hold["box_h"])
+    hold["shots"] = hold["label"].map(counts)
+    out_dir = resolve_path(cfg["output_dir"]) / "selection"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    hold[["path", "label", "class_name", "image_id", "ann_id", "src_file"]].to_csv(
+        out_dir / f"grouped_{n_folds}fold_{k}_queries.csv", index=False, encoding="utf-8")
+    fit = train[~is_held].reset_index(drop=True)
+    ref_db = train.loc[refs].reset_index(drop=True)
+    print(f"[grouped fold {k}/{n_folds}] held products {len(held)}, training images {len(fit)}, "
+          f"DB-only references {len(ref_db)}, selection queries {len(hold)}")
+    return {**data, "train": fit, "extra_db": ref_db}, hold
+
+
 def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
     run_dir.mkdir(parents=True, exist_ok=True)
     seed_everything(seed)
@@ -300,14 +336,17 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
         head.to(device)
     fwd = nn.DataParallel(model) if device.type == "cuda" and torch.cuda.device_count() > 1 else model
 
-    if cfg["selection"] == "train_holdout":
+    if cfg["selection"] in ("train_holdout", "grouped_kfold"):
         # selection and report both come from reference images; validation scenes are never read
-        data, sel_q = train_holdout_split(data, cfg)
+        split = train_holdout_split if cfg["selection"] == "train_holdout" else grouped_kfold_split
+        data, sel_q = split(data, cfg)
         rep_q = None
     evaluator = Evaluator(data, cfg, device)
-    if cfg["selection"] != "train_holdout":
+    if cfg["selection"] not in ("train_holdout", "grouped_kfold"):  # these two never read validation scenes
         sel_q, rep_q = split_queries(evaluator.queries(), cfg)
     primary = cfg["retrieval"][0]
+    # grouped_kfold: no per-fold epoch choice (the epoch is chosen across folds from history.csv)
+    tracks_best = sel_q is not None and cfg["selection"] != "grouped_kfold"
     history, best = [], {"score": -1.0, "epoch": 0, "state": None, "head": None}
     init_from = load_init_checkpoint(model, head, cfg, seed) if cfg["init_checkpoint"] else None
     if init_from:
@@ -354,7 +393,7 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
                 row[f"eval_top1_{primary}"] = score
                 tag = "select" if sel_q is not None and cfg["selection"] == "holdout" else "valid"
                 print(f"[seed {seed}] epoch {epoch}: loss {row['loss']:.4f}  {tag} top1 ({primary}) {score:.4f}")
-                if sel_q is not None and score > best["score"]:
+                if tracks_best and score > best["score"]:
                     best = {"score": score, "epoch": epoch, "state": model_state(model),
                             "head": cpu_state(head)}
                     stale = 0
@@ -368,7 +407,7 @@ def run_seed(cfg: dict, data: dict, seed: int, run_dir: Path) -> dict:
                 break
 
         final_state = {"state": model_state(model), "head": cpu_state(head), "epoch": epoch}
-        if sel_q is not None and best["state"] is not None:
+        if tracks_best and best["state"] is not None:
             load_model_state(model, best["state"])
             head.load_state_dict(best["head"])
             chosen_epoch = best["epoch"]
