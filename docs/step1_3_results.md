@@ -26,8 +26,7 @@ Files: `outputs/detect/frcnn_synth/` (`last.pt`, `history.csv`, `select_metrics.
 - The selection scenes come from the same generator and the same 608 products as training. The recall is therefore an in-distribution number, and it says little about real cart photos. The real test is the validation set in step 1-7.
 - Synthetic scenes have flat pasted products, so the detector may rely on the paste pattern. Step 1-7 will check this.
 - Only 4 epochs were trained; more epochs might change the numbers.
-- RetinaNet, the second detector in the plan, has not been trained yet.
+- The RetinaNet comparison in the plan was skipped. Faster R-CNN was the only detector trained, so no model selection was made in this step.
 
 ## Next
-- RetinaNet comparison on the same data (about 2 h CPU, sequential).
-- Then 1-4 (SAHI decision), 1-5 (box refinement), 1-6 (product-vs-background judge), 1-7 (cumulative validation test).
+- 1-4 (SAHI decision), 1-5 (box refinement), 1-6 (product-vs-background judge), 1-7 (cumulative validation test).
